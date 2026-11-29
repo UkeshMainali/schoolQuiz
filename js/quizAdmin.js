@@ -18,7 +18,7 @@ import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterRes
 import { escapeHtml, friendlyError, confirmDialog, inputDialog, formModal, pluralize, formatDateTime, formatDate, toDate, storage, skeleton, quizDuration, durationLabel, MAX_DURATION_MIN } from "./utilities.js";
 import { openClassroom, openClassroomPicker } from "./classroom.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
-import { session, isAdmin, ownsQuiz, myGrades, mySections, sectionsText, quizForMyClasses, NO_PERMISSION } from "./roles.js";
+import { session, isAdmin, ownsQuiz, myGrades, mySections, sectionsText, sectionsHtml, quizForMyClasses, NO_PERMISSION } from "./roles.js";
 import { quizAccess, tabAccess, canMoveTo, accessLabel, shareFor, presetLabel, canGrant, openState, openChange, openTargets } from "./permissions.js";
 import { openShareDialog, describeShareChange, audienceFor, sharedSummary, loadStaff, staffName } from "./sharing.js";
 import { openQuizResults } from "./sharedResults.js";
@@ -127,7 +127,7 @@ export class QuizAdmin {
     this.qpage = 0;
     this.qsize = getPageSize("quizzes");
     this.el.innerHTML = `
-      <div class="card">
+      <div class="card" data-collapse="quizzes:add">
         <div class="card-head"><div><h2>Add quizzes</h2></div></div>
         <label class="file-drop">
           <input type="file" class="native-hidden" accept=".json,application/json" multiple data-q="file" aria-label="Question bank files">
@@ -150,19 +150,21 @@ export class QuizAdmin {
           <div class="qtabs-extra" data-q="tabs-extra"></div>
           <button type="button" class="btn btn-small btn-ghost qtabs-add" data-q="new-tab" data-icon="plus" aria-label="New tab"><span class="btn-text">New tab</span></button>
         </div>
-        <div class="card-head qtab-head">
-          <div class="qtab-title"><h2 data-q="tab-title">All quizzes</h2><span class="muted small" data-q="count"></span></div>
-          <div class="qtab-actions" data-q="tab-actions"></div>
-        </div>
-        <div class="filters">
-          <label class="stack-field grow"><span>Search</span><input type="search" data-q="search" placeholder="Quiz title or ID"></label>
-          <label class="stack-field"><span>Grade</span><select data-q="grade"></select></label>
-          ${isAdmin() ? '<label class="stack-field"><span>Owner</span><select data-q="owner"></select></label>'
-            : '<label class="stack-field"><span>Show</span><select data-q="mine"><option value="">All my quizzes</option><option value="own">Created by me</option><option value="shared">Shared with me</option></select></label>'}
-          <label class="stack-field"><span>Status</span><select data-q="status">
+        <h2 class="sr-only" data-q="tab-title">All quizzes</h2>
+        <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-q="search" placeholder="Search" aria-label="Search quizzes by title or ID"></label>
+          <div class="qfilter"><select data-q="grade" aria-label="Grade"></select></div>
+          ${isAdmin() ? '<div class="qfilter"><select data-q="owner" aria-label="Owner"></select></div>'
+            : '<div class="qfilter"><select data-q="mine" aria-label="Show"><option value="">All my quizzes</option><option value="own">Created by me</option><option value="shared">Shared with me</option></select></div>'}
+          <div class="qfilter"><select data-q="status" aria-label="Status">
             <option value="">Open and closed</option><option value="open">Open</option><option value="closed">Closed</option><option value="archived">Archived</option><option value="all">All, including archived</option>
-          </select></label>
-          <button type="button" class="btn" data-q="refresh">Refresh</button>
+          </select></div>
+          <div class="qtoolbar-end">
+            <span class="muted small qcount" data-q="count"></span>
+            <button type="button" class="btn btn-small btn-icon" data-q="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+            <span class="qcols" data-picker-slot="quiz-cols"></span>
+            <div class="qtab-actions" data-q="tab-actions"></div>
+          </div>
         </div>
         <div class="selection-bar bulk-bar quiz-bulk" data-q="selection" hidden>
           <b data-q="sel-count"></b>
@@ -170,7 +172,7 @@ export class QuizAdmin {
           <button type="button" class="btn-link small" data-q="clear-selection">Clear selection</button>
         </div>
         <div class="table-wrap">
-          <table class="data-table quiz-table">
+          <table class="data-table quiz-table" data-picker-slot="quiz-cols">
             <thead><tr>
               <th class="col-check"><input type="checkbox" data-q="select-all" aria-label="Select all quizzes shown"></th>
               <th data-sort="title">Quiz</th>
@@ -416,15 +418,20 @@ export class QuizAdmin {
     const a = custom ? tabAccess(custom) : null;
     const info = [];
     if (custom) {
-      if (custom.ownerId !== me) info.push(`<span class="tab-owner-chip"><i class="fa-solid fa-user" aria-hidden="true"></i>${custom.ownerRole === "admin" ? "Admin" : escapeHtml(custom.ownerName || "Teacher")}'s tab</span>`);
-      if (!isAdmin() && a.shared) info.push(`<span class="badge badge-info">Your access: ${escapeHtml(accessLabelForTab(custom))}</span>`);
-      if (a.owner || isAdmin()) info.push(`<span class="small muted">${escapeHtml(sharedSummary(custom))}</span>`);
-    } else if (this.tab === SHARED_QUIZZES) void 0;
-    this.$("tab-actions").innerHTML = (custom ? `
-      <div class="tab-info">${info.join("")}</div>
-      ${a.share ? '<button type="button" class="btn btn-small" data-tab-act="share" data-icon="user-group">Share…</button>' : ""}
-      ${a.manageTab ? '<button type="button" class="btn btn-small" data-tab-act="rename">Rename tab</button>' : ""}
-      ${a.deleteTab ? '<button type="button" class="btn btn-small btn-danger" data-tab-act="delete">Delete tab</button>' : ""}` : (info.length ? `<div class="tab-info">${info.join("")}</div>` : ""));
+      if (custom.ownerId !== me) info.push(`${custom.ownerRole === "admin" ? "Admin" : escapeHtml(custom.ownerName || "Teacher")}'s tab`);
+      if (!isAdmin() && a.shared) info.push(`Your access: ${escapeHtml(accessLabelForTab(custom))}`);
+      if (a.owner || isAdmin()) info.push(escapeHtml(sharedSummary(custom)));
+    }
+    const acts = custom ? [
+      a.share ? '<button type="button" data-tab-act="share" data-icon="user-group">Share…</button>' : "",
+      a.manageTab ? '<button type="button" data-tab-act="rename" data-icon="pen">Rename…</button>' : "",
+      a.deleteTab ? '<button type="button" data-tab-act="delete" class="danger" data-icon="trash">Delete tab…</button>' : ""
+    ].filter(Boolean) : [];
+    this.$("tab-actions").innerHTML = custom && (acts.length || info.length) ? `
+      <details class="menu menu-right tab-menu">
+        <summary class="btn btn-small btn-icon" aria-label="Tab options" title="Tab options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+        <div class="menu-list">${info.map((x) => `<div class="menu-label">${x}</div>`).join("")}${acts.join("")}</div>
+      </details>` : "";
   }
 
   /** Fades the edge of the tab row where more tabs are hidden. */
@@ -857,7 +864,7 @@ export class QuizAdmin {
     const status = q.archived ? '<span class="badge badge-muted">Archived</span>'
       : (os.openForMe ? '<span class="badge badge-success">Open</span>' : '<span class="badge">Closed</span>');
     const openIn = !q.archived && q.grade && os.open.length
-      ? os.open.map((x) => `<span class="${isAdmin() || os.mine.includes(x) ? "" : "muted"}" title="${isAdmin() || os.mine.includes(x) ? "" : "Opened by another teacher"}">${escapeHtml(x)}</span>`).join(", ")
+      ? sectionsHtml(teacher.settings, q.grade, os.open, { item: (x) => (isAdmin() || os.mine.includes(x) ? null : { cls: "muted", title: "Opened by another teacher" }) })
       : '<span class="muted">—</span>';
     const timeCell = quizDuration(q) ? escapeHtml(durationLabel(quizDuration(q))) : '<span class="muted">—</span>';
     const cat = categoryOf(q, teacher.categories);
@@ -883,7 +890,7 @@ export class QuizAdmin {
           ${q.merged ? `<div class="small muted quiz-sub" title="${escapeHtml(lessons.map((l) => l.title).join(", "))}">${lessons.length} lessons merged</div>` : ""}
         </td>
         <td class="nowrap">${q.grade ? escapeHtml(q.grade) : '<span class="muted">Any</span>'}</td>
-        <td class="nowrap">${escapeHtml(sectionsText(teacher.settings, q.grade, q.sections, { emptyText: "All" }).replace(/^All sections$/, "All"))}</td>
+        <td class="nowrap">${sectionsHtml(teacher.settings, q.grade, q.sections)}</td>
         <td class="nowrap">${status}</td>
         <td class="nowrap">${openIn}</td>
         <td class="nowrap">${cat ? escapeHtml(categoryName(cat, teacher.categories)) : '<span class="muted">—</span>'}</td>

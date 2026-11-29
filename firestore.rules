@@ -137,13 +137,15 @@ service cloud.firestore {
       allow write: if isStaff() && myId() == teacherId;
     }
 
-    // Each staff member's own table layout (column widths and hidden columns).
+    // Each staff member's own layout: table columns (widths, hidden) and collapsed sections.
     match /userPrefs/{uid} {
       allow get, delete: if signedIn() && request.auth.uid == uid && isStaff();
       allow create, update: if signedIn() && request.auth.uid == uid && isStaff()
-        && request.resource.data.keys().hasOnly(['tables', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['tables', 'sections', 'updatedAt'])
         && request.resource.data.tables is map
-        && request.resource.data.tables.size() <= 150;
+        && request.resource.data.tables.size() <= 150
+        && request.resource.data.get('sections', {}) is map
+        && request.resource.data.get('sections', {}).size() <= 150;
     }
 
     // -------------------------------------------------------------- quizzes

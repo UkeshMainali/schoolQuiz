@@ -26,6 +26,7 @@ import { HelpView } from "./help.js";
 import { initScrollButtons } from "./scrollButtons.js";
 import { initShortcuts } from "./shortcuts.js";
 import { initColumnResize } from "./colResize.js";
+import { initCollapse } from "./collapse.js";
 
 const $ = (id) => document.getElementById(id);
 const TAB_KEY = "cq_dash_tab";
@@ -279,6 +280,7 @@ async function start() {
   window.addEventListener("hashchange", openFromHash);
   initScrollButtons($("appView"));
   initColumnResize();
+  initCollapse();
   initShortcuts({
     hasTab: (name) => !!document.querySelector(`.tab[data-tab="${name}"]`),
     openTab: (name) => openTab(name),

@@ -16,7 +16,7 @@ frameworks. Firebase is loaded from Google's CDN (SDK version 12.19.0, set in
 
 **Version 3.4** (November 2026): quizzes open per section, teachers can share in bulk, less text on screen, and resizable table columns. See [section 15](#15-version-34-opening-per-section-bulk-share-for-teachers-resizable-columns).
 
-**Version 3.5** (November 2026): a column picker on every table (saved to each account), floating ⋯ menus, and a tidier Quizzes table. See [section 16](#16-version-35-column-picker-floating-menus-tidier-quizzes-table).
+**Version 3.5** (November 2026): a column picker on every table (saved to each account), floating ⋯ menus, a tidier Quizzes page, short section codes, and collapsible sections. See [section 16](#16-version-35-column-picker-floating-menus-tidier-quizzes-table).
 **Version 3.2** (November 2026): time limits, Live Classroom Mode, new student record. See [section 13](#13-version-32-time-limits-live-classroom-mode-new-student-record).
 **Version 3.1** (November 2026): teachers grade and open answer sheets themselves, a new Overview page, help search, and live updates. See [section 12](#12-version-31-teacher-grading-new-overview-help-search-live-updates).
 **Version 3.0** (November 2026) adds the Admin and teacher roles.
@@ -915,13 +915,17 @@ The "Assignment Completion Tracking" document mentioned in the request was not p
   - the time limit is in **Time**, and sharing (number of teachers, or your access to a shared quiz) is in **Access**.
   Any of these can be hidden with **Columns**.
 - The "More columns" label next to the table scroll buttons is gone.
+- **Simpler Quizzes toolbar.** One row: search, then Grade, Owner (or Show) and Status without labels, then icon buttons for Refresh, scrolling the table, Columns and a **⋯** menu for the open tab (Share, Rename, Delete, plus who owns it and who it is shared with). The tab heading row is gone; the tab itself shows the name and count. **Columns** is an icon that opens a small pop-over of pills.
+- **Short section codes.** Where a table cell lists several sections (Quizzes *Sections* and *Open in*, the teachers' classes), long lists show short codes: the first letter, or the shortest start that tells sections apart (CHOOYU and COSMOS become CH and CO). Codes are worked out from all sections of the grade, so they are the same everywhere. Point at the codes or tap them for the full names; widening the column shows the full names automatically.
+- **Collapsible sections** where pages have a long stack of them: **Overview** (Classes, Recently submitted, Recent quizzes, Recent activity), **Quizzes** (Add quizzes), **Add teacher** (the form) and **Student results portal** (What students can see, Assessment categories, Individual assessments, Access codes). A chevron next to the title folds the section; the choice is saved to the account. Not added on Results, Student record, Analysis (it already has view buttons), Sharing, Requests, Archive and backup, School settings or Help (it has search and jump links), where it would not help.
+- **School settings:** the side cards (Add a grade, pass mark, Save) now start level with the grade cards instead of the heading.
 
 ### Upgrade steps (from 3.4; nothing is deleted)
 
-1. **Publish the new security rules** (`firestore.rules`): they add `userPrefs`. Until you do, column choices are only kept on the device.
+1. **Publish the new security rules** (`firestore.rules`): they add `userPrefs`. Until you do, column choices and folded sections are only kept on the device.
 2. Upload the website files to GitHub (Netlify publishes them).
 
 ### Testing done for version 3.5
 
-- **113 security-rule tests** (105 from 3.4 plus 8 for `userPrefs`: own layout read and saved by teachers and the Admin, nobody reads or writes another person's layout, extra fields and students refused).
-- **74 browser checks** (the 54 from 3.4 plus 20 new): the picker starts collapsed on Quizzes, Results and Student record; hiding a column hides its header and cells; choices are saved to the account and appear on a second "device" (fresh browser); **Show all**; the last column cannot be hidden; the ⋯ menus on Results, Quizzes and the student list float fully visible, including the last row near the bottom of the screen; widths still survive a reload.
+- **115 security-rule tests** (105 from 3.4 plus 10 for `userPrefs`: own layout and folded sections read and saved by teachers and the Admin, nobody reads or writes another person's layout, wrong shapes, extra fields and students refused).
+- **100 browser checks** (the 54 from 3.4 plus 46 new). Besides the toolbar (one row, no labels, Columns pop-over, tab menu), section codes (CH, CO, L; tap for full names; full names in a wide column, codes again when narrowed), collapsing (only on the four pages above; folding Individual assessments brings Access codes up; remembered on a second device) and the School settings alignment (desktop and narrow screens), they cover: the picker starts collapsed on Quizzes, Results and Student record; hiding a column hides its header and cells; choices are saved to the account and appear on a second "device" (fresh browser); **Show all**; the last column cannot be hidden; the ⋯ menus on Results, Quizzes and the student list float fully visible, including the last row near the bottom of the screen; widths still survive a reload.

@@ -16,7 +16,7 @@ import {
 } from "./firebase.js";
 import { USERNAME_PATTERN, logActivity } from "./auth.js";
 import { loadStaff } from "./sharing.js";
-import { session, cleanClasses, classesLabel, sectionsText } from "./roles.js";
+import { session, cleanClasses, classesLabel, sectionsText, sectionsHtml } from "./roles.js";
 import { teacher, appNotice, onTeacherChange, reloadQuizzes } from "./teacherState.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
 import { escapeHtml, friendlyError, confirmDialog, formatDate, formatDateTime, normalizeName, pluralize, skeletonRows, sectionsFor, formModal } from "./utilities.js";
@@ -76,7 +76,7 @@ export class TeachersAdmin {
     this.sort = { key: "name", dir: "asc" };
     this.loaded = false;
     this.el.innerHTML = `
-      <div class="card">
+      <div class="card" data-collapse="teachers:add">
         <div class="card-head"><div><h2>Add a teacher</h2></div></div>
         <form data-t="form" novalidate>
           <div class="form-grid">
@@ -173,7 +173,7 @@ export class TeachersAdmin {
       return `<tr class="${disabled ? "row-muted" : ""}">
         <td class="name-cell"><b>${escapeHtml(t.name)}</b></td>
         <td><code>${escapeHtml(t.username)}</code></td>
-        <td>${classes.length ? classes.map(([g, secs]) => `<div class="small"><b>Grade ${escapeHtml(g)}:</b> ${escapeHtml(sectionsText(teacher.settings, g, secs))}</div>`).join("") : '<span class="small muted">None</span>'}</td>
+        <td>${classes.length ? classes.map(([g, secs]) => `<div class="small"><b>Grade ${escapeHtml(g)}:</b> ${sectionsHtml(teacher.settings, g, secs, { emptyText: "All sections" })}</div>`).join("") : '<span class="small muted">None</span>'}</td>
         <td>${disabled ? '<span class="badge">Deactivated</span>' : '<span class="badge badge-success">Active</span>'}</td>
         <td class="small nowrap" title="${escapeHtml(formatDateTime(t.createdAt))}">${escapeHtml(formatDate(t.createdAt))}</td>
         <td class="actions-cell">

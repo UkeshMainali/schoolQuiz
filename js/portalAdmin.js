@@ -69,7 +69,7 @@ export class PortalAdmin {
       </div>
 
       <div class="portal-grid">
-        <div class="card">
+        <div class="card" data-collapse="portal:see">
           <div class="card-head"><div><h2>What students can see</h2></div></div>
           <div class="perm-list">${INFO_FIELDS.map(([k, label]) => `<label class="check"><input type="checkbox" data-pinfo="${k}"${d.info[k] ? " checked" : ""}> ${escapeHtml(label)}</label>`).join("")}</div>
           <div class="field" style="margin-top:14px"><span class="label">Totals and percentages count</span>
@@ -78,13 +78,13 @@ export class PortalAdmin {
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-collapse="portal:categories">
           <div class="card-head"><div><h2>Assessment categories</h2></div></div>
           <div data-p="cats"></div>
         </div>
       </div>
 
-      <div class="card table-card">
+      <div class="card table-card" data-collapse="portal:assessments">
         <div class="card-head"><div><h2>Individual assessments</h2></div></div>
         <div class="filters">
           <label class="stack-field grow"><span>Search</span><input type="search" data-pq="search" placeholder="Quiz title" value="${escapeHtml(this.quizFilter.search)}"></label>
@@ -93,7 +93,7 @@ export class PortalAdmin {
         <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Quiz</th><th>Tab</th><th>Grade</th><th>Students see it</th><th>Setting</th></tr></thead><tbody data-p="quizzes"></tbody></table></div>
       </div>
 
-      <div class="card table-card">
+      <div class="card table-card" data-collapse="portal:codes">
         <div class="card-head"><div><h2>Access codes</h2></div></div>
         <div class="filters">
           <label class="stack-field"><span>Grade</span><select data-pc="grade"><option value="">Choose…</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.cls.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></label>

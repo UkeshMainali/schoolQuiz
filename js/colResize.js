@@ -23,7 +23,7 @@ const CACHE_PREFIX = "ees.tprefs.";
 const MIN_PICK = 3;                       // tables with fewer hideable columns get no picker
 
 let uid = "";
-let prefs = { tables: {} };               // { tables: { key: { w: {col: px}, h: [col] } } }
+let prefs = { tables: {}, sections: {} }; // tables: { key: { w: {col: px}, h: [col] } }, sections: { key: true } (collapsed)
 let saveTimer = 0;
 const open = new Set();                   // picker keys expanded during this visit
 
@@ -65,7 +65,7 @@ function saveNow() {
   if (!uid || !pending) return;
   pending = false;
   const who = uid;
-  setDoc(doc(db, "userPrefs", who), { tables: clean(prefs.tables), updatedAt: serverTimestamp() })
+  setDoc(doc(db, "userPrefs", who), { tables: clean(prefs.tables), sections: cleanSections(prefs.sections), updatedAt: serverTimestamp() })
     .then(() => { if (who === uid && !pending) writeCache(false); })
     .catch((err) => { pending = true; console.warn("Table layout not saved to the account", err); });
 }
@@ -82,23 +82,23 @@ async function loadAccount(user) {
   saveNow();
   uid = user?.uid || "";
   const cached = readCache();
-  prefs = { tables: clean(cached?.tables) };
+  prefs = { tables: clean(cached?.tables), sections: cleanSections(cached?.sections) };
   reapplyAll();
   if (!uid) return;
   try {
     const snap = await getDoc(doc(db, "userPrefs", uid));
     if (user.uid !== uid) return;
     if (snap.exists() && !cached?.dirty) {
-      prefs = { tables: clean(snap.data().tables) };
+      prefs = { tables: clean(snap.data().tables), sections: cleanSections(snap.data().sections) };
       writeCache();
     } else if (snap.exists()) {
       // This device has changes the account has not received yet: they win.
-      prefs = { tables: { ...clean(snap.data().tables), ...prefs.tables } };
+      prefs = { tables: { ...clean(snap.data().tables), ...prefs.tables }, sections: { ...cleanSections(snap.data().sections), ...prefs.sections } };
       queueSave();
     } else {
       // First time: keep what this device had (including v3.4 widths) and save it to the account.
-      prefs = { tables: { ...oldWidths(), ...prefs.tables } };
-      if (Object.keys(prefs.tables).length) queueSave(); else writeCache();
+      prefs = { tables: { ...oldWidths(), ...prefs.tables }, sections: prefs.sections };
+      if (Object.keys(prefs.tables).length || Object.keys(prefs.sections).length) queueSave(); else writeCache();
     }
     dropOldWidths();
     reapplyAll();
@@ -106,6 +106,21 @@ async function loadAccount(user) {
     console.warn("Table layout not loaded from the account", err);
   }
 }
+
+function cleanSections(v) {
+  const out = {};
+  Object.entries(v && typeof v === "object" ? v : {}).slice(0, 150).forEach(([k, on]) => { if (on === true && k.length <= 120) out[k] = true; });
+  return out;
+}
+
+// Collapsed sections (js/collapse.js) share this storage.
+const prefListeners = new Set();
+export const isSectionCollapsed = (key) => !!prefs.sections[key];
+export function setSectionCollapsed(key, on) {
+  if (on) prefs.sections[key] = true; else delete prefs.sections[key];
+  queueSave();
+}
+export function onPrefsChange(fn) { prefListeners.add(fn); }
 
 const entry = (key) => prefs.tables[key] || {};
 function setEntry(key, next) {
@@ -167,6 +182,23 @@ function natural(table, th, i) {
   return Math.ceil(w);
 }
 
+/**
+ * Section lists (.abbr-fit) show full names when their column is wide enough
+ * and short codes otherwise. Tables in their natural layout keep the default.
+ */
+function fitAbbr(table) {
+  const frozen = table.classList.contains("col-resized");
+  table.querySelectorAll(".abbr-fit").forEach((el) => {
+    if (!frozen) { el.classList.toggle("is-short", el.dataset.auto === "1"); return; }
+    const td = el.closest("td, th");
+    if (!td) return;
+    const cs = getComputedStyle(td);
+    const avail = td.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    el.classList.remove("is-short");
+    if (Math.max(el.scrollWidth, el.offsetWidth) > avail + 0.5) el.classList.add("is-short");
+  });
+}
+
 /** Fixes every visible column at its current (or saved) width, so one can change on its own. */
 function freeze(table, saved) {
   const row = headRow(table);
@@ -182,6 +214,7 @@ function freeze(table, saved) {
   table.style.width = `${Math.round(widths.reduce((a, b) => a + b, 0))}px`;
   table.style.minWidth = "0";
   table.classList.add("col-resized");
+  fitAbbr(table);
 }
 
 function unfreeze(table) {
@@ -189,6 +222,7 @@ function unfreeze(table) {
   if (row) [...row.cells].forEach((th) => { th.style.width = ""; });
   table.style.tableLayout = table.style.width = table.style.minWidth = "";
   table.classList.remove("col-resized");
+  fitAbbr(table);
 }
 
 /** Applies the saved widths to one table (hide rules are page-wide CSS). */
@@ -227,6 +261,7 @@ function startDrag(e, table, th) {
     const w = Math.max(MIN, Math.round(startW + ev.clientX - startX));
     th.style.width = `${w}px`;
     table.style.width = `${Math.round(startT + w - startW)}px`;
+    fitAbbr(table);
   };
   const up = () => {
     handle.removeEventListener("pointermove", move);
@@ -249,6 +284,7 @@ function keyResize(e, table, th) {
   const diff = w - th.getBoundingClientRect().width;
   th.style.width = `${Math.round(w)}px`;
   table.style.width = `${Math.round(table.getBoundingClientRect().width + diff)}px`;
+  fitAbbr(table);
   saveWidths(table);
 }
 
@@ -293,27 +329,47 @@ function toggleColumn(table, name, all) {
 
 const wrapOf = (table) => (table.parentElement?.classList.contains("table-wrap") ? table.parentElement : null);
 
-/** Puts the "More columns" scroll buttons on the picker's row, to save a line. */
+/** Puts the table's scroll buttons on the picker's row, to save a line. */
 function adoptScrollBar(picker, wrap) {
   const bar = wrap?.previousElementSibling;
   if (!bar || !bar.classList.contains("hscroll-bar")) return;
+  if (picker.classList.contains("col-picker-inline")) {
+    // A picker in a toolbar slot takes the scroll buttons along into the toolbar.
+    const slot = picker.parentNode;
+    slot.querySelectorAll(":scope > .hscroll-bar").forEach((b) => b.remove());
+    slot.insertBefore(bar, picker);
+    return;
+  }
   picker.querySelectorAll(":scope > .hscroll-bar").forEach((b) => b.remove());
-  picker.insertBefore(bar, picker.querySelector(".col-pills"));
+  picker.insertBefore(bar, picker.querySelector(".col-pick-anchor"));
+}
+
+/** A table may name a slot elsewhere in its card for the button (data-picker-slot). */
+function slotFor(table) {
+  const name = table.dataset.pickerSlot;
+  if (!name) return null;
+  return (table.closest(".card, section, [id]") || document).querySelector(`[data-picker-slot="${name}"]`);
 }
 
 function attachPicker(table) {
   if (pickCols(table).length < MIN_PICK) return;
   const wrap = wrapOf(table);
+  const slot = slotFor(table);
+  let picker;
   let before = wrap || table;
-  if (before.previousElementSibling?.classList.contains("hscroll-bar")) before = before.previousElementSibling;
-  // Reuse the picker left by an earlier render of the same table.
-  let picker = before.previousElementSibling;
-  if (!(picker && picker.classList.contains("col-picker") && picker.dataset.key === table._resizeKey)) {
+  if (slot) picker = [...slot.querySelectorAll(":scope > .col-picker")].find((p) => p.dataset.key === table._resizeKey);
+  else {
+    if (before.previousElementSibling?.classList.contains("hscroll-bar")) before = before.previousElementSibling;
+    // Reuse the picker left by an earlier render of the same table.
+    const prev = before.previousElementSibling;
+    if (prev && prev.classList.contains("col-picker") && prev.dataset.key === table._resizeKey) picker = prev;
+  }
+  if (!picker) {
     picker = document.createElement("div");
-    picker.className = "col-picker";
+    picker.className = `col-picker${slot ? " col-picker-inline" : ""}`;
     picker.dataset.key = table._resizeKey;
-    picker.innerHTML = `<button type="button" class="btn btn-small col-pick-btn" data-icon="none" aria-expanded="false"><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Columns</span><span class="col-pick-count"></span></button><div class="col-pills" role="group" aria-label="Columns shown" hidden></div>`;
-    before.parentNode.insertBefore(picker, before);
+    picker.innerHTML = `<span class="col-pick-anchor"><button type="button" class="btn btn-small col-pick-btn" data-icon="none" aria-expanded="false" aria-label="Columns" title="Columns"><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span class="col-pick-count"></span></button><div class="col-pills" role="group" aria-label="Columns shown" hidden></div></span>`;
+    if (slot) slot.appendChild(picker); else before.parentNode.insertBefore(picker, before);
   }
   picker._table = table;
   table._picker = picker;
@@ -321,7 +377,9 @@ function attachPicker(table) {
     const t = picker._table;
     if (!t) return;
     if (e.target.closest(".col-pick-btn")) {
-      if (open.has(t._resizeKey)) open.delete(t._resizeKey); else open.add(t._resizeKey);
+      const was = open.has(t._resizeKey);
+      closePickers();
+      if (!was) open.add(t._resizeKey);
       renderPicker(picker, t);
       return;
     }
@@ -330,6 +388,15 @@ function attachPicker(table) {
   };
   adoptScrollBar(picker, wrap);
   renderPicker(picker, table);
+}
+
+function closePickers(except = null) {
+  if (!open.size) return;
+  document.querySelectorAll(".col-picker").forEach((p) => {
+    if (p === except || !p._table || !open.has(p._table._resizeKey)) return;
+    open.delete(p._table._resizeKey);
+    renderPicker(p, p._table);
+  });
 }
 
 // ------------------------------------------------------------------ setup
@@ -363,6 +430,7 @@ export function enhanceTable(table) {
 }
 
 function reapplyAll() {
+  prefListeners.forEach((fn) => { try { fn(); } catch (err) { console.warn(err); } });
   updateHideCss();
   document.querySelectorAll("table[data-ck]").forEach((t) => {
     applyWidths(t);
@@ -379,6 +447,7 @@ function scan(root) {
     // A table built while hidden (another tab) gets its saved widths once shown.
     if (t._pendingFreeze && t.offsetParent !== null) { t._pendingFreeze = false; freeze(t, entry(t._resizeKey).w); }
     if (t._picker) adoptScrollBar(t._picker, wrapOf(t));
+    if (t.classList.contains("col-resized") && t.querySelector(".abbr-fit")) fitAbbr(t);
   });
   // Pickers whose table is gone (the area re-rendered without it) are removed.
   document.querySelectorAll(".col-picker").forEach((p) => { if (!p._table || !p._table.isConnected) { p.remove(); gone = true; } });
@@ -397,6 +466,19 @@ export function initColumnResize() {
     if (records.some((r) => r.addedNodes.length || r.attributeName === "hidden")) { queued = true; requestAnimationFrame(flush); }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   onAuthStateChanged(auth, (user) => { loadAccount(user); });
+  // Tapping short section codes shows the full names (and back).
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest?.(".abbr-fit");
+    if (el && (el.classList.contains("is-short") || el.classList.contains("show-full"))) el.classList.toggle("show-full");
+  });
+  // The column list closes when clicking elsewhere or pressing Escape.
+  document.addEventListener("click", (e) => { if (!e.target.closest?.(".col-picker")) closePickers(); }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !open.size) return;
+    const p = document.activeElement?.closest?.(".col-picker");
+    closePickers();
+    p?.querySelector(".col-pick-btn")?.focus();
+  });
   // Send unsaved changes straight away when the page is hidden or closed.
   addEventListener("pagehide", saveNow);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveNow(); });

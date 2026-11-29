@@ -45,7 +45,7 @@ const TEACHER = [
       "Deleting a tab never deletes quizzes: they move to another tab or to All quizzes."
     ])],
     ["Share a tab or quiz with other teachers", bullets([
-      "Open your tab on <b>Quizzes</b> and press <b>Share…</b>, or use <b>Share…</b> in a quiz's ⋯ menu.",
+      "Open your tab on <b>Quizzes</b> and press <b>⋯ → Share…</b> at the end of the search row, or use <b>Share…</b> in a quiz's ⋯ menu.",
       "Tick a teacher and choose their access: <b>Viewer</b> (view only), <b>Contributor</b> (adds quizzes and manages their own), <b>Editor</b> (also edits other people's quizzes), <b>Manager</b> (almost everything) or <b>Customise</b> for single permissions.",
       "Sharing a tab shares every quiz in it. A quiz's own share wins over its tab's. Sharing one quiz never shows the rest of the tab.",
       "Removing someone takes their access away at once. Quizzes they created in your tab stay there.",
@@ -57,8 +57,13 @@ const TEACHER = [
       "A number on a button means only that many of the ticked quizzes allow the action for you. The others are left as they are and the message says so.",
       "<b>Share</b> works for teachers too, for quizzes they may share."
     ])],
+    ["Collapse sections", bullets([
+      "On Overview, Quizzes, Add teacher and Student results portal, press the arrow next to a section's title to fold it away. Press it again to open it.",
+      "Folded sections stay folded the next time you sign in, on any computer."
+    ])],
     ["Choose and resize table columns", bullets([
-      "Press <b>Columns</b> above a table and tap the pills to show or hide columns. <b>Show all</b> brings every column back.",
+      "Press the columns button (<i class=\"fa-solid fa-table-columns\"></i>) above a table and tap the pills to show or hide columns. <b>Show all</b> brings every column back.",
+      "Long lists of sections show short codes (for example CH, CO, L). Point at them or tap them to see the full names, or widen the column.",
       "Drag the right edge of a column header to make it wider or narrower. Double-click the edge to reset that table's widths.",
       "Your choices are saved to your account, so they are the same on every computer you sign in on."
     ])],
@@ -276,7 +281,8 @@ const KEYWORDS = {
   "Organise quizzes in tabs": "category categories folder term organize",
   "Open and close quizzes": "start stop publish hide quiz available",
   "Share a tab or quiz with other teachers": "share sharing shared collaborate permission access viewer contributor editor manager colleague",
-  "Choose and resize table columns": "column columns hide show picker width resize wider narrower drag table reset layout",
+  "Choose and resize table columns": "column columns hide show picker width resize wider narrower drag table reset layout section codes short initials abbreviation",
+  "Collapse sections": "collapse expand minimise minimize hide section chevron fold",
   "Act on many quizzes at once (bulk)": "bulk select multiple many quizzes move tab archive delete duration several",
   "Student results portal": "portal check my results student results access code slip visibility hide show release",
   "Teacher workspaces and ownership": "workspace teacher tabs transfer ownership owner deleted teacher shared resources access management",

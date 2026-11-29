@@ -98,6 +98,45 @@ export function sectionsText(settings, grade, secs, { emptyText = "All sections"
   return `${prefix}${chosen.join(", ")}`;
 }
 
+const escSec = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/**
+ * Short codes for the sections of a grade: the first letter, or the shortest
+ * start that tells two sections apart (CHOOYU and COSMOS become CH and CO).
+ * Worked out from every section of the grade, so a code is the same everywhere.
+ */
+export function sectionCodes(settings, grade, extra = []) {
+  const names = [...new Set([...(((settings?.sectionsByGrade || {})[String(grade)]) || []), ...extra].map(String).filter(Boolean))];
+  const low = names.map((n) => n.toLowerCase());
+  const out = new Map();
+  names.forEach((n, i) => {
+    let k = 1;
+    while (k < n.length && low.some((o, j) => j !== i && o.startsWith(low[i].slice(0, k)))) k++;
+    out.set(n, n.slice(0, k).toUpperCase());
+  });
+  return out;
+}
+
+/**
+ * HTML for a list of sections in a table cell. Long lists show short codes
+ * (full names on hover, on tap, or when the column is made wide enough).
+ * item(name) may return { cls, title } for one section.
+ */
+export function sectionsHtml(settings, grade, secs, { emptyText = "All", item = null } = {}) {
+  const chosen = [...new Set((Array.isArray(secs) ? secs : []).map(String).filter(Boolean))];
+  if (!chosen.length) return escSec(emptyText);
+  const all = ((settings?.sectionsByGrade || {})[String(grade)]) || [];
+  if (!item && all.length && all.every((x) => chosen.includes(String(x)))) return "All";
+  const codes = sectionCodes(settings, grade, chosen);
+  const wrap = (n, text) => { const o = item ? item(n) || {} : {}; return o.cls || o.title ? `<span class="${o.cls || ""}"${o.title ? ` title="${escSec(o.title)}"` : ""}>${escSec(text)}</span>` : escSec(text); };
+  const full = chosen.map((n) => wrap(n, n)).join(", ");
+  const fullText = chosen.join(", ");
+  const shortText = chosen.map((n) => codes.get(n)).join(", ");
+  if (shortText === fullText) return full;
+  const short = chosen.map((n) => wrap(n, codes.get(n))).join(", ");
+  return `<span class="abbr-fit${fullText.length > 12 ? " is-short" : ""}" data-auto="${fullText.length > 12 ? 1 : 0}" title="${escSec(fullText)}"><span class="af-full">${full}</span><span class="af-short">${short}</span></span>`;
+}
+
 /** "Grade 6: A, B · Grade 7: All sections" */
 export function classesLabel(classes, settings = null) {
   const entries = Object.entries(cleanClasses(classes));

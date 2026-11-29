@@ -209,23 +209,23 @@ export class OverviewView {
       </section>
       <section class="ov-attention" data-ov="attention" aria-live="polite"></section>
       <section class="ov-kpis" data-ov="kpis" aria-label="Key figures"></section>
-      <section class="card ov-classes">
+      <section class="card ov-classes" data-collapse="overview:classes">
         <div class="card-head ov-section-head">
           <div><h2>${admin ? "Classes" : "My classes"}</h2></div>
         </div>
         <div data-ov="classes"></div>
       </section>
       <div class="ov-cols">
-        <section class="card table-card">
+        <section class="card table-card" data-collapse="overview:recent">
           <div class="card-head ov-section-head"><h2>Recently submitted</h2><button type="button" class="btn btn-small btn-ghost" data-go="results">All results</button></div>
           <div data-ov="recent"></div>
         </section>
-        <section class="card table-card">
+        <section class="card table-card" data-collapse="overview:quizzes">
           <div class="card-head ov-section-head"><h2>${admin ? "Recently created quizzes" : "My recent quizzes"}</h2><button type="button" class="btn btn-small btn-ghost" data-go="quizzes">All quizzes</button></div>
           <div data-ov="quizzes"></div>
         </section>
       </div>
-      ${admin ? `<section class="card table-card">
+      ${admin ? `<section class="card table-card" data-collapse="overview:activity">
         <div class="card-head ov-section-head"><h2>Recent activity</h2></div>
         <div data-ov="activity"></div>
       </section>` : ""}
