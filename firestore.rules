@@ -247,31 +247,63 @@ service cloud.firestore {
       return d.get('portalVisibility', '') in ['', 'show', 'hide'];
     }
 
+    // ------------------------------------------- opening per section (v3.4)
+    // quiz.openSections: the sections of quiz.grade that may start it now
+    // (active == openSections not empty). Each teacher opens and closes only
+    // their own sections; the owner may also close any section. Older quizzes
+    // without openSections are open for their sections (or the whole grade).
+    function gradeSecs(g) {
+      let p = docPath('settings', 'school');
+      return exists(p) ? get(p).data.get('sectionsByGrade', {}).get(g, []) : [];
+    }
+    function openSetOf(q) {
+      return q.get('openSections', null) is list ? q.openSections.toSet()
+        : (q.get('active', false) != true ? [].toSet()
+          : (q.get('sections', []).size() > 0 ? q.sections.toSet() : gradeSecs(q.get('grade', '')).toSet()));
+    }
+    function openShapeOk(n) {
+      return !('openSections' in n)
+        || (n.openSections is list && n.openSections.size() <= 60 && n.get('grade', '') != ''
+            && n.get('active', false) == (n.openSections.size() > 0));
+    }
+    function openKeys() { return ['active', 'openSections', 'openedSections', 'firstOpenedAt']; }
+    function teacherOpenOk(q, n, mayCloseAny) {
+      return n.get('openSections', null) is list && openShapeOk(n)
+        && ((mayCloseAny && n.openSections.size() == 0)
+          || (q.get('grade', '') != '' && n.get('grade', '') == q.get('grade', '')
+              && openDiffOk(openSetOf(q), n.openSections.toSet(), myClasses().get(q.get('grade', ''), []).toSet(), mayCloseAny)));
+    }
+    function openDiffOk(before, after, mine, mayCloseAny) {
+      return after.difference(before).difference(mine).size() == 0
+        && (mayCloseAny || before.difference(after).difference(mine).size() == 0);
+    }
+
     function teacherQuizCreate(n, tid) {
       return n.ownerId == tid && n.ownerRole == 'teacher'
         && n.get('creatorId', tid) == tid
         && n.get('shares', {}).size() == 0 && n.get('sharedWith', []).size() == 0
         && !('portalVisibility' in n)
         && teacherClassesOk(n)
+        && openShapeOk(n)
+        && (n.get('active', false) != true
+            || (n.get('openSections', null) is list && n.openSections.toSet().difference(myClasses().get(n.grade, []).toSet()).size() == 0))
         && destOk(true, n.get('categoryId', ''), tid);
     }
 
     // Keys whose change counts as "editing" the quiz's details.
     function editKeys(ch) {
-      return ch.difference(['active', 'firstOpenedAt', 'archived', 'categoryId', 'shares', 'sharedWith', 'lastShareTarget',
+      return ch.difference(['active', 'openSections', 'openedSections', 'firstOpenedAt', 'archived', 'categoryId', 'shares', 'sharedWith', 'lastShareTarget',
         'updatedAt', 'updatedBy', 'updatedByName'].toSet());
     }
     function ownershipKeys() {
       return ['ownerId', 'ownerRole', 'ownerName', 'creatorId', 'creatorName', 'createdBy', 'createdAt',
         'previousOwner', 'previousOwnerId', 'portalVisibility'];
     }
-    // Who takes the quiz stays within the teacher's own classes (a quiz for a
-    // class they no longer have may still be closed, renamed or moved, but never opened).
+    // Who the quiz is made for stays within the owner's own classes; a new
+    // grade closes the quiz (its open sections belonged to the old grade).
     function ownClassesOk(q, n) {
       return teacherClassesOk(n)
-        || (n.get('active', false) != true
-            && n.get('grade', '') == q.get('grade', '')
-            && n.get('sections', []) == q.get('sections', []));
+        && (n.get('grade', '') == q.get('grade', '') || n.get('active', false) != true);
     }
     function teacherQuizUpdate(q, n, tid) {
       return quizUpdateIn(q, n, n.diff(q).affectedKeys(), tid, q.get('ownerId', '') == tid, tabOrNull(q.get('categoryId', '')));
@@ -279,7 +311,8 @@ service cloud.firestore {
     function quizUpdateIn(q, n, ch, tid, own, tab) {
       return !ch.hasAny(ownershipKeys())
         && (fullIn(q, tab, tid)
-          ? ((!ch.hasAny(['active', 'firstOpenedAt', 'grade', 'sections']) || ownClassesOk(q, n))
+          ? ((!ch.hasAny(['grade', 'sections']) || ownClassesOk(q, n))
+             && (!ch.hasAny(openKeys()) || teacherOpenOk(q, n, true))
              && (!ch.hasAny(['categoryId']) || destOk(true, n.get('categoryId', ''), tid))
              && (!ch.hasAny(shareKeys()) || teacherShareOk(q, n, null, true, tid)))
           : sharedUpdateOk(q, n, ch, tid, own, pickShare(shareIn(q, tid), tab, tid)));
@@ -289,7 +322,7 @@ service cloud.firestore {
         // no access left: the owner may still move their own quiz out of the tab
         ? (own && ch.difference(['categoryId', 'updatedAt', 'updatedBy', 'updatedByName'].toSet()).size() == 0
             && destOk(true, n.get('categoryId', ''), tid))
-        : ((!ch.hasAny(['active', 'firstOpenedAt']) || perms.get('publish', false) == true)
+        : ((!ch.hasAny(openKeys()) || (perms.get('publish', false) == true && teacherOpenOk(q, n, false)))
           && (!ch.hasAny(['archived']) || perms.get('archive', false) == true)
           && (!ch.hasAny(['categoryId']) || (perms.get('move', false) == true && destOk(own, n.get('categoryId', ''), tid)))
           && (editKeys(ch).size() == 0
@@ -302,8 +335,10 @@ service cloud.firestore {
     match /quizzes/{quizId} {
       allow get, list: if isStaff() || (signedIn() && resource.data.active == true);
       allow create: if validDuration(request.resource.data) && validPortalVisibility(request.resource.data)
+        && openShapeOk(request.resource.data)
         && (isAdmin() || (isTeacher() && teacherQuizCreate(request.resource.data, myId())));
       allow update: if validDuration(request.resource.data) && validPortalVisibility(request.resource.data)
+        && openShapeOk(request.resource.data)
         && (isAdmin() || (isTeacher() && teacherQuizUpdate(resource.data, request.resource.data, myId())));
       allow delete: if isAdmin() || quizCan(resource.data, 'deleteOwn', 'deleteAll');
     }
@@ -716,8 +751,11 @@ service cloud.firestore {
         // A quiz made for one grade can only be taken by students of that
         // grade (older quizzes without a grade are open to every grade), and
         // a quiz for some sections only by students of those sections.
-        && (quiz.get('grade', '') == '' || quiz.get('grade', '') == d.grade)
-        && (quiz.get('sections', []).size() == 0 || quiz.get('sections', []).hasAny([d.section]))
+        // Per-section opening (v3.4): only sections a teacher opened it for.
+        && (quiz.get('openSections', null) is list
+          ? (quiz.get('grade', '') == d.grade && quiz.openSections.hasAny([d.section]))
+          : ((quiz.get('grade', '') == '' || quiz.get('grade', '') == d.grade)
+            && (quiz.get('sections', []).size() == 0 || quiz.get('sections', []).hasAny([d.section]))))
         && d.quizTitle == quiz.title
         && d.questionCount == quiz.questionCount
         && d.order is list && d.order.size() == quiz.questionCount

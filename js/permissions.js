@@ -180,3 +180,57 @@ export function canGrant(resourceAccess, ownerOfResource, myPerms, perms, curren
   const sub = (p) => !p || PERM_KEYS.every((k) => p[k] !== true || myPerms?.[k] === true);
   return sub(perms) && sub(current);
 }
+
+// ------------------------------------------------- opening per section (v3.4)
+// Each teacher opens and closes a quiz for their OWN sections only, so a
+// teacher who was given "Publish" on a shared quiz never opens it for another
+// teacher's classes. quiz.openSections lists the sections of quiz.grade that
+// may start it now; openedSections remembers every section it was ever opened
+// for (Check My Results counts it as assigned there). Older quizzes without
+// openSections are open for their sections (or the whole grade) while active.
+
+const gradeSections = (settings, g) => (settings?.sectionsByGrade && settings.sectionsByGrade[g]) || [];
+
+/** Sections the quiz is open for now. */
+export function openSetOf(q, settings) {
+  if (Array.isArray(q.openSections)) return q.openSections.map(String);
+  if (!q.active) return [];
+  const secs = Array.isArray(q.sections) && q.sections.length ? q.sections : gradeSections(settings, String(q.grade || ""));
+  return secs.map(String);
+}
+
+/** The sections this user opens or closes with Open/Close. */
+export function openTargets(q, settings) {
+  const g = String(q.grade || "");
+  if (!g) return [];
+  const quizSecs = Array.isArray(q.sections) ? q.sections.map(String) : [];
+  if (isAdmin()) return quizSecs.length ? quizSecs : gradeSections(settings, g).map(String);
+  const mine = (session.classes?.[g] || []).map(String);
+  // The owner opens the quiz for the sections it was made for; a teacher it was
+  // shared with opens it for all of their own sections of that grade.
+  const own = q.ownerId === session.teacherId;
+  return own && quizSecs.length ? mine.filter((s) => quizSecs.includes(s)) : mine;
+}
+
+/** { open, mine, openForMe, others } from this user's point of view. */
+export function openState(q, settings) {
+  const open = openSetOf(q, settings);
+  const mine = openTargets(q, settings);
+  const openForMe = isAdmin() ? open.length > 0 : mine.some((s) => open.includes(s));
+  return { open, mine, openForMe, others: open.filter((s) => !mine.includes(s)) };
+}
+
+/**
+ * The fields to write to open (true) or close (false) the quiz for this user's
+ * sections. Older quizzes of no grade only switch "active" (Admin).
+ */
+export function openChange(q, settings, opening) {
+  if (!q.grade) return { active: opening };
+  const before = openSetOf(q, settings);
+  const mine = openTargets(q, settings);
+  const after = opening ? [...new Set([...before, ...mine])]
+    : isAdmin() ? [] : before.filter((s) => !mine.includes(s));
+  const change = { openSections: after, active: after.length > 0 };
+  if (opening) change.openedSections = [...new Set([...(Array.isArray(q.openedSections) ? q.openedSections : before), ...mine])];
+  return change;
+}

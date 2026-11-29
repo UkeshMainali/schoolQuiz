@@ -34,14 +34,15 @@
     <!-- Student results portal (shown when the Admin has switched it on) -->
     <a id="portalCard" class="card portal-entry" href="my-results.html" hidden>
       <span class="portal-entry-icon" aria-hidden="true"><i class="fa-solid fa-chart-simple"></i></span>
-      <span class="portal-entry-text"><b>Check My Results</b><span class="muted small">See your marks and how many assessments you have completed.</span></span>
+      <span class="portal-entry-text"><b>Check My Results</b></span>
       <span class="portal-entry-go" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>
     </a>
 
     <!-- Student details (first visit, or "Change details") -->
     <section id="profileCard" class="card" hidden>
       <h1 id="profileTitle">Welcome! Find yourself</h1>
-      <p class="muted" id="profileIntro">Enter your roll number, grade and section.</p>
+        <p class="muted" id="profileIntro" hidden></p>
+      
       <form id="profileForm" novalidate>
         <div class="field">
           <label for="rollNo">Roll number</label>

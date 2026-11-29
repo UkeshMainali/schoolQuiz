@@ -129,6 +129,11 @@ export function assignedQuizzes(student, quizzes, attemptedIds = new Set()) {
     if (attemptedIds.has(q.id)) return true;
     if (q.archived) return false;
     if (q.grade && String(q.grade) !== String(student.grade)) return false;
+    // Per-section opening (v3.4): assigned once it was opened for the student's section.
+    if (Array.isArray(q.openSections)) {
+      const opened = [...q.openSections, ...(Array.isArray(q.openedSections) ? q.openedSections : [])].map(String);
+      return opened.includes(String(student.section));
+    }
     const secs = Array.isArray(q.sections) ? q.sections : [];
     if (secs.length && !secs.includes(String(student.section))) return false;
     return !!(q.active || q.firstOpenedAt);

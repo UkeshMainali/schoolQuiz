@@ -482,3 +482,16 @@ export function skeleton(kind = "table", { rows = 6, cols = 6 } = {}) {
   const body = { table, cards, list, quiz, page: `${bar(30, "skel-title skel-h1")}${cards}${table}` }[kind] || table;
   return `<div class="skeleton" role="status" aria-busy="true">${sr}${body}</div>`;
 }
+
+/**
+ * True when students of this grade and section may start the quiz now.
+ * v3.4: each teacher opens a quiz for their own sections (quiz.openSections).
+ * Older quizzes without openSections are open for their sections (or all).
+ */
+export function quizOpenFor(q, grade, section) {
+  if (!q || q.active !== true || q.archived) return false;
+  if (q.grade && grade && String(q.grade) !== String(grade)) return false;
+  if (Array.isArray(q.openSections)) return !section || q.openSections.map(String).includes(String(section));
+  const secs = Array.isArray(q.sections) ? q.sections : [];
+  return !secs.length || !section || secs.includes(String(section));
+}

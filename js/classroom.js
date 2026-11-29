@@ -36,7 +36,7 @@ export function openClassroomPicker(quizzes) {
   backdrop.innerHTML = `
     <div class="modal cm-picker" role="dialog" aria-modal="true" aria-labelledby="cmPickTitle">
       <h2 id="cmPickTitle">Start Live Classroom</h2>
-      <p class="small muted">Choose a quiz to present. Students' records are not touched.</p>
+      
       <input type="search" class="cm-pick-search" placeholder="Search quizzes" aria-label="Search quizzes">
       <div class="cm-pick-list" role="list"></div>
       <div class="actions"><button type="button" class="btn" data-close>Cancel</button></div>
@@ -112,7 +112,7 @@ export async function openClassroom(quiz) {
         <div class="cm-timer-wrap">
           <button type="button" class="cm-tool" data-cm="timer" data-icon="none" aria-haspopup="true" title="Activity timer (T)"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span class="cm-timer-text">Timer</span></button>
           <div class="cm-timer-menu" hidden>
-            <div class="small muted">Activity timer (does not stop anything)</div>
+            
             <div class="cm-timer-presets">${TIMER_PRESETS.map((sec) => `<button type="button" class="chip-btn" data-cm-timer="${sec}" data-icon="none">${sec < 60 ? `${sec} s` : `${sec / 60} min`}</button>`).join("")}</div>
             <button type="button" class="btn btn-small" data-cm-timer="0" data-icon="xmark">Stop timer</button>
           </div>
@@ -244,7 +244,7 @@ export async function openClassroom(quiz) {
           <div class="is-key"><b>${revealed}</b><span>Revealed</span></div>
           <div><b>${skipped}</b><span>Not tried</span></div>
         </div>
-        <p class="muted">This session is not saved anywhere.</p>
+        
         <div class="cm-summary-actions">
           <button type="button" class="btn btn-lg" data-cm="review" data-icon="none"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to questions</button>
           <button type="button" class="btn btn-lg" data-cm="restart" data-icon="none"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Start again</button>

@@ -25,6 +25,7 @@ import { OverviewView } from "./overview.js";
 import { HelpView } from "./help.js";
 import { initScrollButtons } from "./scrollButtons.js";
 import { initShortcuts } from "./shortcuts.js";
+import { initColumnResize } from "./colResize.js";
 
 const $ = (id) => document.getElementById(id);
 const TAB_KEY = "cq_dash_tab";
@@ -39,7 +40,7 @@ function showView(name) {
 const DENIED = {
   "not-authorized": ["Access denied", `<p>This account is not a staff account of this school.</p>
     <p class="small muted">Teachers get their username and password from the Admin. If you are the Admin and see this, check the setup steps in the README. Your account ID:</p>`],
-  disabled: ["Account deactivated", "<p>Your account has been deactivated by the Admin. Please contact the Admin if you think this is a mistake.</p>"],
+  disabled: ["Account deactivated", ""],
   legacy: ["Account not set up", `<p>The school already has an Admin, and this older account has no role yet.</p>
     <p class="small muted">Ask the Admin to create a teacher account for you on the <b>Add teacher</b> page.</p>`]
 };
@@ -191,17 +192,17 @@ const stale = { results: true, archive: true };
 
 const PAGES = {
   overview: ["Overview", ""],
-  results: ["Results", "Grade, review, print and export submissions."],
-  history: ["Student record", "Every student, their details and every quiz they have taken."],
-  analysis: ["Analysis", "How grades, sections, quizzes and questions are doing."],
-  quizzes: ["Quizzes", "Add quizzes from question banks and manage them."],
-  sharing: ["Sharing", "Shared tabs and quizzes, teacher workspaces, who has access, and activity."],
-  portal: ["Student results portal", "Let students check their own marks and progress, and choose what they may see."],
+  results: ["Results", ""],
+  history: ["Student record", ""],
+  analysis: ["Analysis", ""],
+  quizzes: ["Quizzes", ""],
+  sharing: ["Sharing", ""],
+  portal: ["Student results portal", ""],
   requests: ["Requests", ""],
-  teachers: ["Add teacher", "Create teacher accounts and choose the classes each teacher works with."],
-  archive: ["Archive & backup", "Archived records, and restoring from a backup file."],
-  settings: ["School settings", "Grades, sections, class sizes and the pass mark."],
-  help: ["Help", "How to use the dashboard, and keyboard shortcuts."]
+  teachers: ["Add teacher", ""],
+  archive: ["Archive & backup", ""],
+  settings: ["School settings", ""],
+  help: ["Help", ""]
 };
 
 async function start() {
@@ -210,15 +211,6 @@ async function start() {
   if (!admin) {
     // Remove Admin-only parts from the page entirely (not just hidden).
     document.querySelectorAll("[data-admin-only]").forEach((el) => el.remove());
-    PAGES.overview[1] = "";
-    PAGES.requests[1] = "Ask the Admin for things only the Admin can do, and follow your requests.";
-    PAGES.results[1] = "Grade and review submissions from your classes.";
-    PAGES.history[1] = "Students of your classes and every quiz they have taken.";
-    PAGES.quizzes[1] = "Your quizzes and tabs, and those shared with you.";
-    PAGES.sharing[1] = "Tabs and quizzes shared with you, what you shared, and recent activity.";
-  } else {
-    PAGES.overview[1] = "";
-    PAGES.requests[1] = "Requests from teachers for things only the Admin can do.";
   }
 
   // Placeholders until quizzes and settings arrive.
@@ -286,6 +278,7 @@ async function start() {
   document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => openTab(tab.dataset.tab)));
   window.addEventListener("hashchange", openFromHash);
   initScrollButtons($("appView"));
+  initColumnResize();
   initShortcuts({
     hasTab: (name) => !!document.querySelector(`.tab[data-tab="${name}"]`),
     openTab: (name) => openTab(name),
@@ -382,6 +375,7 @@ function openTab(name, { skipShow = false } = {}) {
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   $("pageTitle").textContent = PAGES[name][0];
   $("pageSub").textContent = PAGES[name][1];
+  $("pageSub").hidden = !PAGES[name][1];
   document.title = `${PAGES[name][0]} · Dashboard`;
   if (currentTabName && name !== currentTabName) window.scrollTo(0, 0);
   if (currentTabName && name !== currentTabName) hideNotice($("appNotice")); // a notice belongs to the tab it came from

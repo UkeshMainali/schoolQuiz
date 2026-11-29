@@ -64,30 +64,28 @@ export class PortalAdmin {
         <span class="portal-hero-icon" aria-hidden="true"><i class="fa-solid fa-${d.enabled ? "eye" : "eye-slash"}"></i></span>
         <div class="portal-hero-text">
           <h2>Student Result Portal is ${d.enabled ? "on" : "off"}</h2>
-          <p class="card-sub">${d.enabled ? "Students can open <b>Check My Results</b> on the student homepage with their access code." : "Students cannot open their results, even with the link. Switch it on when you are ready."}
-          ${pluralize(withCodes, "student has", "students have")} an access code.</p>
         </div>
         <label class="switch"><input type="checkbox" data-p="enabled"${d.enabled ? " checked" : ""}><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Enable Student Result Portal</span></label>
       </div>
 
       <div class="portal-grid">
         <div class="card">
-          <div class="card-head"><div><h2>What students can see</h2><p class="card-sub">Answer sheets, questions, correct answers and teacher notes are never shown.</p></div></div>
+          <div class="card-head"><div><h2>What students can see</h2></div></div>
           <div class="perm-list">${INFO_FIELDS.map(([k, label]) => `<label class="check"><input type="checkbox" data-pinfo="${k}"${d.info[k] ? " checked" : ""}> ${escapeHtml(label)}</label>`).join("")}</div>
           <div class="field" style="margin-top:14px"><span class="label">Totals and percentages count</span>
-            <label class="check"><input type="radio" name="pagg" value="visible"${d.aggregates === "visible" ? " checked" : ""}> Only assessments students can see (hidden ones stay completely hidden)</label>
-            <label class="check"><input type="radio" name="pagg" value="all"${d.aggregates === "all" ? " checked" : ""}> Every assigned assessment (hidden ones count, but are not named)</label>
+            <label class="check"><input type="radio" name="pagg" value="visible"${d.aggregates === "visible" ? " checked" : ""}> Only visible assessments</label>
+            <label class="check"><input type="radio" name="pagg" value="all"${d.aggregates === "all" ? " checked" : ""}> All assigned assessments</label>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-head"><div><h2>Assessment categories</h2><p class="card-sub">Your quiz tabs. A quiz's own setting below wins over its tab.</p></div></div>
+          <div class="card-head"><div><h2>Assessment categories</h2></div></div>
           <div data-p="cats"></div>
         </div>
       </div>
 
       <div class="card table-card">
-        <div class="card-head"><div><h2>Individual assessments</h2><p class="card-sub">Hide one quiz until you release its results, or show one from a hidden tab.</p></div></div>
+        <div class="card-head"><div><h2>Individual assessments</h2></div></div>
         <div class="filters">
           <label class="stack-field grow"><span>Search</span><input type="search" data-pq="search" placeholder="Quiz title" value="${escapeHtml(this.quizFilter.search)}"></label>
           <label class="stack-field"><span>Grade</span><select data-pq="grade"><option value="">All grades</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.quizFilter.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></label>
@@ -96,7 +94,7 @@ export class PortalAdmin {
       </div>
 
       <div class="card table-card">
-        <div class="card-head"><div><h2>Access codes</h2><p class="card-sub">Each student needs their own code (with grade, section and roll number) to open their results. Hand out the printed slips privately.</p></div></div>
+        <div class="card-head"><div><h2>Access codes</h2></div></div>
         <div class="filters">
           <label class="stack-field"><span>Grade</span><select data-pc="grade"><option value="">Choose…</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.cls.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></label>
           <label class="stack-field"><span>Section</span><select data-pc="section"><option value="">All sections</option>${(this.cls.grade ? sectionsFor(teacher.settings, this.cls.grade) : []).map((s) => `<option value="${escapeHtml(s)}"${s === this.cls.section ? " selected" : ""}>Section ${escapeHtml(s)}</option>`).join("")}</select></label>
@@ -107,13 +105,13 @@ export class PortalAdmin {
       </div>
 
       <div class="savebar" data-p="savebar" hidden>
-        <span><b>Unsaved changes.</b> Saving publishes every student's results again with the new settings.</span>
+        <span><b>Unsaved changes</b></span>
         <span><button type="button" class="btn" data-p="discard">Discard</button> <button type="button" class="btn btn-primary" data-p="save" data-icon="floppy-disk">Save and publish</button></span>
       </div>`;
     this.renderCats();
     this.renderQuizzes();
     this.renderCodes();
-    this.setDirty(this.dirty);
+    this.setDirty(!!this.dirty);
   }
 
   renderCats() {
@@ -124,7 +122,7 @@ export class PortalAdmin {
     const cats = teacher.categories;
     box.innerHTML = `<div class="cat-list">
       ${cats.map((c) => row(c.id, c.name, c.ownerId === session.teacherId ? "" : c.ownerName || "teacher", d.categories[c.id] === undefined ? d.categoryDefault : d.categories[c.id] === true)).join("")}
-      ${row("__notab", "No tab", "quizzes not in a tab", d.noTabVisible)}
+      ${row("__notab", "No tab", "", d.noTabVisible)}
       </div>
       <label class="check small" style="margin-top:10px"><input type="checkbox" data-p="catdefault"${d.categoryDefault ? " checked" : ""}> New tabs are visible to students</label>`;
   }
@@ -165,7 +163,7 @@ export class PortalAdmin {
 
   renderCodes() {
     const box = this.el.querySelector("[data-p=codes]");
-    if (!this.cls.grade) { box.innerHTML = '<p class="small muted">Choose a grade to see and create access codes.</p>'; return; }
+    if (!this.cls.grade) { box.innerHTML = ''; return; }
     const list = this.classStudents();
     const missing = list.filter((s) => !this.keys.has(s.id)).length;
     box.innerHTML = `<div class="actions-row">
@@ -193,7 +191,11 @@ export class PortalAdmin {
       this.setDirty(); this.renderQuizzes(); return;
     }
     if (t.matches("[data-p=catdefault]")) { d.categoryDefault = t.checked; this.setDirty(); this.renderCats(); this.renderQuizzes(); return; }
-    if (t.dataset.pquiz) { this.quizDraft.set(t.dataset.pquiz, t.value); this.setDirty(); this.renderQuizzes(); return; }
+    if (t.dataset.pquiz) {
+      const q = teacher.quizzes.get(t.dataset.pquiz);
+      if (q && this.quizSetting(q) === t.value) return; // no real change (e.g. the styled select starting up)
+      this.quizDraft.set(t.dataset.pquiz, t.value); this.setDirty(); this.renderQuizzes(); return;
+    }
     if (t.matches("[data-pq=grade]")) { this.quizFilter.grade = t.value; this.renderQuizzes(); return; }
     if (t.matches("[data-pc=grade]")) { this.cls = { grade: t.value, section: "" }; this.render(); return; }
     if (t.matches("[data-pc=section]")) { this.cls.section = t.value; this.renderCodes(); }

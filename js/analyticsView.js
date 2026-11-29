@@ -142,7 +142,7 @@ export class AnalyticsView {
     const graded = countable(rows);
     this.$("[data-info]").textContent = `${pluralize(rows.length, "record")} in this selection, ${graded.length} graded and counted.` +
       (this.capped ? ` Only the first ${MAX_RECORDS} records were loaded; narrow the filters for exact figures.` : "") +
-      " Declined submissions and quizzes still in progress are not counted in averages.";
+      "";
     if (!rows.length) { this.$("[data-out]").innerHTML = '<div class="card empty">No records for this selection.</div>'; return; }
 
     const o = overview(rows);
@@ -158,7 +158,7 @@ export class AnalyticsView {
       ["Pass / fail", `${o.passed} / ${o.failed}`]
     ];
     let overviewHtml = `<div class="summary-grid compact">${cards.map(([l, v, sub]) => `<div class="summary-card"><div class="summary-label">${l}</div><div class="summary-value">${escapeHtml(v)}</div>${sub ? `<div class="summary-sub">${escapeHtml(sub)}</div>` : ""}</div>`).join("")}</div>`;
-    if (!single) overviewHtml += '<p class="section-note">Several quizzes are included, so averages are in percent. Choose one quiz to see marks.</p>';
+    if (!single) overviewHtml += '';
     if (!scope.grade) overviewHtml += this.groupTable("Grade comparison", groupBy(rows, (r) => r.grade, (k) => `Grade ${k}`), "Grade", single);
     overviewHtml += this.bars("Score distribution", scoreBands(rows), graded.length);
 
@@ -205,7 +205,7 @@ export class AnalyticsView {
               <td class="num">${g.passed}</td><td class="num">${g.failed}</td></tr>`;
           }).join("")}</tbody>
         </table></div>
-        ${showExpected ? '<p class="small muted">"Not submitted" uses the class sizes from School settings.</p>' : ""}
+        ${showExpected ? '' : ""}
       </div>`;
   }
 
@@ -247,7 +247,7 @@ export class AnalyticsView {
     let html = table("Most often answered wrongly", hardest, "The 10 questions with the lowest share of correct answers.");
     html += table("Most often answered correctly", easiest, "");
     if (lessons.length) {
-      html += `<div class="card"><h2>Performance by lesson</h2><p class="small muted">Share of marks earned per lesson, lowest first.</p>
+      html += `<div class="card"><h2>Performance by lesson</h2>
         <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Lesson</th><th class="num">Questions</th><th class="num">Students</th><th class="num">Marks earned</th></tr></thead>
         <tbody>${lessons.map((l) => `<tr><td>${escapeHtml(l.lesson)}</td><td class="num">${l.questions}</td><td class="num">${l.students}</td><td class="num">${l.percent}%</td></tr>`).join("")}</tbody></table></div></div>`;
     }

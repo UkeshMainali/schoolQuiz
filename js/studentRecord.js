@@ -180,7 +180,7 @@ export class StudentRecordView {
       const { dangling, unlinked } = this.linkIssue;
       box.innerHTML = `<div class="notice notice-warning setup-banner">
         <div><b>${pluralize(dangling + unlinked, "quiz record")} ${dangling + unlinked === 1 ? "is" : "are"} not linked to a student record.</b>
-        <div class="small">${dangling ? "Their student was deleted, or they were restored from a backup. " : ""}Repair links them to the student registered with the same grade, section and roll number, or registers that student again. Nothing is deleted.</div></div>
+</div>
         <button type="button" class="btn btn-primary btn-small" data-act="repair" data-icon="link">Repair student links</button></div>`;
       return;
     }
@@ -433,7 +433,7 @@ export class StudentRecordView {
     const n = this.selected.size;
     const shownSel = list.filter((g) => this.selected.has(g.key)).length;
     if (!n) {
-      return `<div class="bulk-bar is-empty"><span class="small muted"><i class="fa-regular fa-square-check" aria-hidden="true"></i> Tick students to act on several at once.</span>${list.length ? `<button type="button" class="link-btn small" data-bulk="select-all">Select all ${pluralize(list.length, "student")} shown</button>` : ""}</div>`;
+      return "";
     }
     const sel = this.selectedGroups();
     const unreg = sel.filter((g) => !g.student).length;
@@ -742,7 +742,7 @@ export class StudentRecordView {
 
       <section class="card table-card sr-history">
         <div class="sr-history-head">
-          <div><h3>Quiz history</h3><p class="small muted">${pluralize(rows.length, "record")} · only the latest graded attempt of each quiz counts</p></div>
+          <div><h3>Quiz history</h3><p class="small muted">${pluralize(rows.length, "record")}</p></div>
           ${toGrade ? `<span class="pill pill-warn"><i class="fa-solid fa-clipboard-list"></i>${pluralize(toGrade, "test")} to grade</span>` : ""}
         </div>
         ${rows.length ? `<div class="table-wrap">
@@ -819,7 +819,7 @@ export class StudentRecordView {
       if (key) { g = gradeAttempt(r.attempt, key, r.result?.overrides || {}, teacher.settings.passPercent); live = true; }
       else if (r.result?.details?.length) g = r.result;
     }
-    if (!g) return '<p class="empty">The answer key of this quiz is missing, and the test has not been graded, so the answers cannot be shown.</p>';
+    if (!g) return '<p class="empty">Answers unavailable: the answer key is missing.</p>';
     const badge = { correct: '<span class="badge badge-success">Correct</span>', incorrect: '<span class="badge badge-danger">Incorrect</span>', unanswered: '<span class="badge">Unanswered</span>' };
     const note = !r.submitted ? "Not submitted yet: these are the answers saved so far."
       : live ? "Not graded yet: the marks below are worked out now. Press Grade now to save them." : "";
@@ -1041,7 +1041,7 @@ export class StudentRecordView {
           <div class="field"><label for="sfSection">Section</label><select id="sfSection"></select></div>
           <div class="field"><label for="sfRoll">Roll number</label><input type="text" id="sfRoll" inputmode="numeric" maxlength="6"><div class="error-text" data-err="roll" hidden></div></div>
         </div>
-        <p class="small muted">The student keeps the same record and all their quiz results. The new name is shown everywhere; earlier names are remembered.</p>`,
+        `,
       onOpen: (root) => {
         const q = (s) => root.querySelector(s);
         q("#sfName").value = initial.name || "";

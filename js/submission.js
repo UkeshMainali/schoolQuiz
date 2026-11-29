@@ -5,7 +5,7 @@ import {
   db, auth, doc, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, collection, query, where,
   serverTimestamp
 } from "./firebase.js";
-import { withTimeout, quizDuration, toDate } from "./utilities.js";
+import { withTimeout, quizDuration, toDate, quizOpenFor } from "./utilities.js";
 
 /**
  * Open quizzes for one grade (plus older quizzes that have no grade).
@@ -19,8 +19,8 @@ export async function loadActiveQuizzes(grade, section) {
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((q) => !q.archived && (!q.grade || String(q.grade) === String(grade)))
-    // A quiz for some sections only (teachers' quizzes) is shown to those sections.
-    .filter((q) => !Array.isArray(q.sections) || !q.sections.length || !section || q.sections.includes(String(section)));
+    // Only quizzes opened for the student's own section (each teacher opens their own sections).
+    .filter((q) => quizOpenFor(q, grade, section));
 }
 
 /**

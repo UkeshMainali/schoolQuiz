@@ -180,7 +180,7 @@ function render(d) {
     ${has(st.completion) ? `<div class="card portal-section"><div class="progress-head"><span>Assessment completion</span><b>${st.completion}%</b></div><div class="progress-big"><span style="width:${Math.min(100, st.completion)}%"></span></div></div>` : ""}
     ${trend}
     <div class="card portal-section"><h2>Your assessments</h2>${list}</div>
-    <p class="small muted portal-updated">Updated ${escapeHtml(formatDateTime(d.updatedAt))}. Ask your teacher if something looks wrong.</p>`;
+    <p class="small muted portal-updated">Updated ${escapeHtml(formatDateTime(d.updatedAt))}</p>`;
   $("doneBtn").addEventListener("click", () => {
     $("resultView").innerHTML = "";
     $("resultView").hidden = true;

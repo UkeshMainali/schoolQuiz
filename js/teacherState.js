@@ -7,7 +7,7 @@ import { db, collection, getDocs, doc, onSnapshot } from "./firebase.js";
 import { loadSettings, normalizeSettings, showNotice, hideNotice } from "./utilities.js";
 import { loadCategories, ensureTabsMigrated, tabQueries, cleanCategories, sortTabs, indexTabs } from "./quizCategories.js";
 import { loadStudents, watchStudents } from "./students.js";
-import { quizForMyClasses } from "./roles.js";
+import { quizForMyClasses, isAdmin } from "./roles.js";
 import { quizAccess } from "./permissions.js";
 
 export const teacher = {
@@ -81,6 +81,9 @@ async function migrateAndLoadTabs() {
   } catch (err) {
     console.warn("Could not load quiz tabs", err);
   }
+  // The Admin keeps the staff directory current, so every teacher can pick
+  // colleagues in the share dialog (it only writes when something changed).
+  if (isAdmin()) import("./sharing.js").then((m) => m.loadStaff()).catch((err) => console.warn("Staff directory not updated", err));
 }
 
 function quizEntry(d) {

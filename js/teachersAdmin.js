@@ -77,7 +77,7 @@ export class TeachersAdmin {
     this.loaded = false;
     this.el.innerHTML = `
       <div class="card">
-        <div class="card-head"><div><h2>Add a teacher</h2><p class="card-sub">The teacher signs in with this username and password.</p></div></div>
+        <div class="card-head"><div><h2>Add a teacher</h2></div></div>
         <form data-t="form" novalidate>
           <div class="form-grid">
             <div class="field"><label for="tName">Teacher's name</label><input type="text" id="tName" maxlength="80" autocomplete="off" placeholder="e.g. Sita Karki"><div class="error-text" data-err="name" hidden></div></div>
@@ -272,7 +272,7 @@ export class TeachersAdmin {
       body: `
         <div class="field"><label for="etName">Name</label><input type="text" id="etName" maxlength="80"><div class="error-text" data-err="name" hidden></div></div>
         <div class="field"><span class="label">Grades and sections</span>${classPickerHtml(teacher.settings, cleanClasses(t.classes), "ep")}<div class="error-text" data-err="classes" hidden></div>
-        <p class="small muted">Sections that are no longer in School settings are dropped when you save.</p></div>`,
+        </div>`,
       onOpen: (root) => { root.querySelector("#etName").value = t.name || ""; root.querySelector("#etName").focus(); },
       collect: (root) => {
         const name = normalizeName(root.querySelector("#etName").value);
@@ -296,7 +296,7 @@ export class TeachersAdmin {
       title: `Change username of ${t.name}`,
       okText: "Change username",
       body: `<div class="field"><label for="euName">New username</label><input type="text" id="euName" maxlength="30" autocapitalize="none" spellcheck="false"><div class="error-text" data-err="username" hidden></div></div>
-        <p class="small muted">The password stays the same. Tell the teacher their new username.</p>`,
+        `,
       onOpen: (root) => { const i = root.querySelector("#euName"); i.value = t.username; i.select(); i.addEventListener("input", () => { i.value = i.value.toLowerCase().replace(/\s+/g, ""); }); },
       collect: (root) => {
         const username = root.querySelector("#euName").value.trim().toLowerCase();
@@ -375,7 +375,7 @@ export class TeachersAdmin {
       body: `<p>Their login stops working. Quizzes, results and student records are NOT deleted.</p>
         ${has ? `<div class="field"><label for="rmTo">They own ${[tabs.length && pluralize(tabs.length, "tab"), owned.length && pluralize(owned.length, "quiz", "quizzes")].filter(Boolean).join(" and ")}. Give them to</label>
           <select id="rmTo"><option value="${escapeHtml(session.teacherId)}">Me (Admin)</option>${others.map((x) => `<option value="${escapeHtml(x.teacherId)}">${escapeHtml(x.name)}</option>`).join("")}<option value="">Nobody for now (keep them under ${escapeHtml(t.name)}; transfer later from Sharing › Teacher workspaces)</option></select>
-          <p class="small muted">Who created each quiz is kept. Student attempts and results never change.</p></div>` : ""}
+          </div>` : ""}
         <label class="check"><input type="checkbox" id="rmSure"> Yes, delete ${escapeHtml(t.name)}</label>
         <p class="small error-text" data-err hidden></p>`,
       collect: (root) => {

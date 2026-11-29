@@ -15,6 +15,7 @@ import { loadAnswerKey, gradeAttempt, buildResultDoc, needsGrading } from "./gra
 import { setReviewStatus, archiveRecords, restoreRecords, deleteRecords, allowRetake, SOURCES } from "./records.js";
 import { buildBackup } from "./backup.js";
 import { buildReport, printHtml } from "./print.js";
+import { initColumnResize } from "./colResize.js";
 import {
   loadSettings, escapeHtml, formatDateTime, toDate, friendlyError, showNotice, hideNotice, confirmDialog, downloadFile, historyLink
 } from "./utilities.js";
@@ -316,7 +317,7 @@ function renderActivity() {
       <thead><tr><th>Time</th><th>Event</th><th class="num">On question</th></tr></thead>
       <tbody>${events.slice().reverse().map((e) => `<tr><td class="small">${escapeHtml(formatDateTime(new Date(e.at)))}</td><td>${escapeHtml(EVENT_LABELS[e.type] || e.type)}</td><td class="num">${escapeHtml(e.q ?? "")}</td></tr>`).join("")}</tbody>
     </table></div>` : '<p class="muted">No unusual activity was recorded.</p>'}
-    <p class="small muted">Browser-detected only. Not proof of cheating.</p>`;
+    `;
 }
 
 async function saveResult(overrides) {
@@ -429,3 +430,5 @@ async function review(status, text = "") {
   render();
   note(`Marked as ${{ pending: "pending review", accepted: "accepted", declined: "declined" }[status]}.`, "success");
 }
+
+initColumnResize();

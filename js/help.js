@@ -54,11 +54,17 @@ const TEACHER = [
     ])],
     ["Act on many quizzes at once (bulk)", bullets([
       "Tick quizzes on <b>Quizzes</b> (the header box ticks the whole page). A bar appears with <b>Move to tab…, Open, Close, Set duration…</b> and, under <b>More</b>, <b>Archive, Unarchive, Share</b> and <b>Delete…</b>.",
-      "A number on a button means only that many of the ticked quizzes allow the action for you. The others are left as they are and the message says so."
+      "A number on a button means only that many of the ticked quizzes allow the action for you. The others are left as they are and the message says so.",
+      "<b>Share</b> works for teachers too, for quizzes they may share."
+    ])],
+    ["Resize table columns", bullets([
+      "Drag the right edge of any column header to make it wider or narrower.",
+      "Widths are kept on this device. Double-click an edge to reset that table."
     ])],
     ["Open and close quizzes", bullets([
       "Press <b>Open</b> to let your students start the quiz, and <b>Close</b> to stop new attempts.",
-      "Only students of the quiz's grade and ticked sections see it.",
+      "Opening and closing only affects <b>your own sections</b>. When another teacher opens a quiz you share, it opens for their sections, not yours.",
+      "The row shows where it is open, for example <i>Open in A, B</i>.",
       "Change the title, grade, sections or pass mark with <b>Edit</b>. To change questions, upload the file again and choose Replace."
     ])],
     ["Set a time limit (test duration)", bullets([
@@ -165,6 +171,7 @@ const ADMIN = [
       "<b>Quizzes</b> lists every teacher's quizzes. Filter with <b>Created by</b>.",
       "You can open, close, edit, archive or delete any quiz. Quizzes made before the upgrade are marked <i>Admin (older quiz)</i>.",
       "When you add a quiz you may leave <b>All sections</b> ticked, or choose sections.",
+      "Each teacher opens a quiz only for their own sections. Your <b>Open</b> opens it for all of its sections and <b>Close</b> closes it everywhere. The row shows which sections are open.",
       "The Attempts column counts student attempts per quiz.",
       "Every teacher's own tabs are under <b>Teacher tabs</b> on the tab row. Tick quizzes for bulk actions (move, open, close, duration, archive, share, delete)."
     ])],
@@ -268,6 +275,7 @@ const KEYWORDS = {
   "Organise quizzes in tabs": "category categories folder term organize",
   "Open and close quizzes": "start stop publish hide quiz available",
   "Share a tab or quiz with other teachers": "share sharing shared collaborate permission access viewer contributor editor manager colleague",
+  "Resize table columns": "column width resize wider narrower drag table reset layout",
   "Act on many quizzes at once (bulk)": "bulk select multiple many quizzes move tab archive delete duration several",
   "Student results portal": "portal check my results student results access code slip visibility hide show release",
   "Teacher workspaces and ownership": "workspace teacher tabs transfer ownership owner deleted teacher shared resources access management",
@@ -336,7 +344,7 @@ export class HelpView {
     this.el.innerHTML = `
       <div class="help-intro card">
         <h2>${isAdmin() ? "Admin guide" : "Teacher guide"}</h2>
-        <p class="muted">Short answers to the most common questions. Search, or press a topic to open it.</p>
+        
         <div class="help-search" role="search">
           <label class="sr-only" for="helpSearch">Search help</label>
           <i class="fa-solid fa-magnifying-glass help-search-icon" aria-hidden="true"></i>

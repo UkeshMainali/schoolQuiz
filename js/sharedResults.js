@@ -24,7 +24,7 @@ export async function openQuizResults(quiz) {
   backdrop.innerHTML = `
     <div class="modal modal-wide shared-results" role="dialog" aria-modal="true" aria-labelledby="srTitle">
       <h2 id="srTitle">Results: ${escapeHtml(quiz.title)}</h2>
-      <p class="small muted">Shared with you${access.manageResults ? " (you may grade)" : " (view only)"}. Answer sheets open from the Results page of the class's teacher or the Admin.</p>
+      
       <div data-sr="body"><div class="loading"><span class="spinner"></span> Loading…</div></div>
       <div class="actions"><span data-sr="tools"></span><button type="button" class="btn" data-sr="close">Close</button></div>
     </div>`;

@@ -13,6 +13,8 @@ frameworks. Firebase is loaded from Google's CDN (SDK version 12.19.0, set in
 - **Teachers** sign in with the username and password the Admin gave them. They see only the classes (grade + section) the Admin assigned to them, manage only their own quizzes, and ask the Admin for anything else (for example correcting a student's name).
 
 **Version 3.3** (November 2026): shared tabs and quizzes with permissions, teacher workspaces, bulk quiz actions, the student **Check My Results** portal, and a fix for restoring backups. See [section 14](#14-version-33-sharing-student-results-portal-bulk-quiz-actions-restore-fix).
+
+**Version 3.4** (November 2026): quizzes open per section, teachers can share in bulk, less text on screen, and resizable table columns. See [section 15](#15-version-34-opening-per-section-bulk-share-for-teachers-resizable-columns).
 **Version 3.2** (November 2026): time limits, Live Classroom Mode, new student record. See [section 13](#13-version-32-time-limits-live-classroom-mode-new-student-record).
 **Version 3.1** (November 2026): teachers grade and open answer sheets themselves, a new Overview page, help search, and live updates. See [section 12](#12-version-31-teacher-grading-new-overview-help-search-live-updates).
 **Version 3.0** (November 2026) adds the Admin and teacher roles.
@@ -869,3 +871,30 @@ The "Assignment Completion Tracking" document mentioned in the request was not p
   - **Tabs and bulk actions**: older tabs migrated with the same IDs; time limit set on 3 quizzes at once; a quiz moved to another tab; the Admin's *Teacher tabs* menu.
   - **Sharing**: a tab shared with a teacher as Contributor (saved permissions checked); the teacher sees it under *Shared with me* and does not see another teacher's tab; the teacher's new private tab appears in the Admin's *Teacher tabs*; all Sharing sub-pages render.
   - **Portal**: codes created; switched on and published; published summaries contain no questions, answers, answer sheets or notes; the homepage card appears; a wrong code is refused; the right code shows the dashboard (desktop and phone, no sideways scrolling); the code is not stored on the device; switching the portal off locks it even with the right code.
+
+## 15. Version 3.4: opening per section, bulk share for teachers, resizable columns
+
+### What changed
+
+- **A quiz opens only for the sections of the teacher who opened it (fix).** Before, a quiz had one open/closed switch. If teacher A (Grade 7, sections M and L) shared a quiz with teacher B (sections C and D) and B pressed **Open**, the quiz opened for A's sections M and L, and B's own students could not take it. Now:
+  - a quiz keeps the list of sections it is open for (`openSections`) and the sections it was ever opened for (`openedSections`, used by the portal for "assigned");
+  - a teacher's **Open** and **Close** add or remove only their own sections of the quiz's grade. The quiz's owner opens it for their sections that the quiz is for; a teacher it is shared with (with *Publish*) opens it for their own sections;
+  - the owner can also close any section. The Admin's **Open** opens the quiz for all of its sections, and **Close** closes it everywhere;
+  - each teacher sees *Open* or *Closed* for their own sections, with *Open in …* listing them. The Admin sees which sections are open;
+  - students only see and start a quiz that is open for their own section, and the security rules refuse an attempt from any other section;
+  - changing a quiz's grade closes it. Quizzes from before 3.4 keep working: they count as open for their sections until someone opens or closes them.
+- **Teachers can share in bulk.** Tick quizzes on **Quizzes** and use **More → Share with teachers…**. It shares with one teacher at a time, can only give permissions you have yourself, and skips (and names) quizzes you may not share.
+- **Teachers see their colleagues in the share dialog** as soon as the Admin has signed in once with 3.4.
+- **Less text on screen.** Page subtitles, card descriptions and most hints are gone. Everything is still explained under **Help**.
+- **Resizable columns in every table** (Results, Student record, Quizzes and all others). Drag the right edge of a column header. Widths are kept per table on this device (in the browser's storage, nothing goes to the database). Double-click an edge to reset that table. The arrow keys resize a focused edge too. Printed pages are not affected.
+
+### Upgrade steps (from 3.3; nothing is deleted)
+
+1. **Publish the new security rules** (`firestore.rules`) **first**. Until you do, opening and closing quizzes from the new pages fails. There is no new index.
+2. Upload the website files to GitHub (Netlify publishes them).
+3. Sign in as the Admin once (this updates the list of teachers used by the share dialog).
+
+### Testing done for version 3.4
+
+- **105 security-rule tests** (83 from 3.3, updated, plus new ones): a teacher opens and closes only their own sections, a shared teacher cannot open other sections, the owner may close any section, `active` must match the open sections, an old-style "active only" change is refused, attempts from a section the quiz is not open for are refused, and older quizzes still work.
+- **54 browser checks**: the 3.3 checks again, plus per-section opening (owner and shared teacher, which students see the quiz, the Admin's view, closing an older quiz), teacher bulk share with a skipped quiz, and resizable columns (dragging widens a column without sorting, widths survive a reload, double-click resets, clicking a header still sorts, other tables have handles).

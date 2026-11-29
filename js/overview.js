@@ -211,7 +211,7 @@ export class OverviewView {
       <section class="ov-kpis" data-ov="kpis" aria-label="Key figures"></section>
       <section class="card ov-classes">
         <div class="card-head ov-section-head">
-          <div><h2>${admin ? "Classes" : "My classes"}</h2><p class="small muted">Students, completed tests and grading for each section.</p></div>
+          <div><h2>${admin ? "Classes" : "My classes"}</h2></div>
         </div>
         <div data-ov="classes"></div>
       </section>
@@ -229,7 +229,7 @@ export class OverviewView {
         <div class="card-head ov-section-head"><h2>Recent activity</h2></div>
         <div data-ov="activity"></div>
       </section>` : ""}
-      <p class="small muted ov-updated">Updated ${escapeHtml(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}. This page updates by itself. <button type="button" class="btn-link small" data-ov="refresh">Refresh now</button></p>`;
+      <p class="small muted ov-updated">Updated ${escapeHtml(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}. <button type="button" class="btn-link small" data-ov="refresh">Refresh now</button></p>`;
     this.renderAttention();
     this.renderKpis();
     this.renderClasses();
@@ -243,12 +243,12 @@ export class OverviewView {
     if (!box || !this.data) return;
     const items = [];
     const grade = this.toGrade();
-    if (grade) items.push({ tone: "warn", icon: "clipboard-check", title: `${pluralize(grade, "test")} waiting for grading`, text: "Grade them so they count in marks and analysis.", btn: "Grade now", attr: 'data-results="||ungraded"' });
+    if (grade) items.push({ tone: "warn", icon: "clipboard-check", title: `${pluralize(grade, "test")} waiting for grading`, text: "", btn: "Grade now", attr: 'data-results="||ungraded"' });
     const now = this.takingNow();
-    if (now) items.push({ tone: "live", icon: "pen-to-square", title: `${pluralize(now, "student")} taking a quiz now`, text: "Their tests show up here as soon as they submit.", btn: "Watch", attr: 'data-results="||in_progress"' });
+    if (now) items.push({ tone: "live", icon: "pen-to-square", title: `${pluralize(now, "student")} taking a quiz now`, text: "", btn: "Watch", attr: 'data-results="||in_progress"' });
     const pend = pendingCount();
-    if (isAdmin() && pend) items.push({ tone: "info", icon: "inbox", title: `${pluralize(pend, "teacher request")} waiting`, text: "Approve, decline or do them now.", btn: "Review", attr: 'data-go="requests"' });
-    if (!isAdmin() && pend) items.push({ tone: "info", icon: "inbox", title: `${pluralize(pend, "request")} sent to the Admin`, text: "The answer shows on the Requests page.", btn: "Open", attr: 'data-go="requests"' });
+    if (isAdmin() && pend) items.push({ tone: "info", icon: "inbox", title: `${pluralize(pend, "teacher request")} waiting`, text: "", btn: "Review", attr: 'data-go="requests"' });
+    if (!isAdmin() && pend) items.push({ tone: "info", icon: "inbox", title: `${pluralize(pend, "request")} sent to the Admin`, text: "", btn: "Open", attr: 'data-go="requests"' });
     box.innerHTML = items.length
       ? `<h2 class="sr-only">Needs your attention</h2><div class="ov-todo">${items.map((x) => `
           <div class="ov-todo-item tone-${x.tone}">

@@ -7,7 +7,7 @@ import { buildRandomOrder } from "./randomizer.js";
 import { startAntiCheat, requestFullscreen, isFullscreen, fullscreenSupported } from "./antiCheat.js";
 import {
   makeAttemptId, escapeHtml, friendlyError, loadSettings, validateRoll, showNotice, hideNotice, storage, formatDateTime,
-  ACTIVE_KEY, PENDING_KEY, progressKey, toDate, quizDuration, durationLabel, attemptDeadline, formatClock
+  ACTIVE_KEY, PENDING_KEY, progressKey, toDate, quizDuration, durationLabel, attemptDeadline, formatClock, quizOpenFor
 } from "./utilities.js";
 import { SHORT_ANSWER_MAX_LENGTH } from "./questionBank.js";
 import { lookupStudent } from "./students.js";
@@ -312,9 +312,9 @@ async function startNewAttempt(pending) {
     showError(`${rollCheck.error} Go back to the start page and correct your details, or ask your teacher.`, false);
     return;
   }
-  if (Array.isArray(quiz.sections) && quiz.sections.length && !quiz.sections.includes(String(student.section))) {
+  if (!quizOpenFor(quiz, student.grade, student.section)) {
     storage.remove(PENDING_KEY);
-    showError(`This quiz is for Section ${quiz.sections.join(", ")} only.`, false);
+    showError(`This quiz is not open for Section ${student.section}. Ask your teacher.`, false);
     return;
   }
   // Use the registered name and id (the Admin may have corrected the name).

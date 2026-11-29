@@ -1147,3 +1147,15 @@ body.cm-open { overflow: hidden; }
   .side-nav .tab { min-height: 31px; font-size: 0.86rem; }
   .side-nav { gap: 6px; }
 }
+
+/* ---- v3.4: resizable columns (js/colResize.js) ---- */
+th.has-grip { position: relative; }
+.col-grip { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
+.col-grip::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: var(--border-strong); opacity: 0; transition: opacity .12s; }
+th:hover > .col-grip::after, .col-grip:focus-visible::after, body.col-resizing .col-grip::after { opacity: 1; }
+.col-grip:hover::after, .col-grip:focus-visible::after { background: var(--primary); width: 2px; left: 3.5px; }
+.col-grip:focus-visible { outline: none; }
+body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+table.col-resized th { overflow: hidden; text-overflow: ellipsis; }
+table.col-resized td { overflow: hidden; text-overflow: ellipsis; }
+th:last-child > .col-grip { right: 0; }

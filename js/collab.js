@@ -119,8 +119,8 @@ export class CollabView {
   }
 
   sharedHtml() {
-    return `<p class="small muted section-note">Your tabs and quizzes that teachers can use. Share a tab or quiz from the Quizzes page, or here.</p>`
-      + this.resourceTable(this.sharedRows(), { emptyText: "You have not shared any tab or quiz yet. Open a tab on the Quizzes page and press Share…, or use Share… in a quiz's ⋯ menu." });
+    return ``
+      + this.resourceTable(this.sharedRows(), { emptyText: "Nothing shared yet." });
   }
 
   workspacesHtml() {
@@ -132,7 +132,7 @@ export class CollabView {
     const orphans = orphanIds.map((id) => ({ teacherId: id, name: [...teacher.quizzes.values()].find((q) => q.ownerId === id)?.ownerName || teacher.categories.find((c) => c.ownerId === id)?.ownerName || "Former teacher", status: "deleted", role: "teacher" }));
     const list = [...teachers, ...orphans.filter((t) => !this.filters.teacher || t.teacherId === this.filters.teacher)];
     if (!list.length) return '<div class="card empty">No teachers yet.</div>';
-    return `<p class="small muted section-note">Every teacher's own tabs and quizzes. You can open, edit, move, share or delete them without signing in as the teacher. Ownership stays with the teacher unless you transfer it.</p>`
+    return ``
       + list.map((t) => {
         const tabs = teacher.categories.filter((c) => c.ownerId === t.teacherId && this.match(c.name) && this.filters.type !== "quiz");
         const quizzes = [...teacher.quizzes.values()].filter((q) => q.ownerId === t.teacherId);
@@ -175,8 +175,8 @@ export class CollabView {
 
   accessHtml() {
     const rows = this.accessEntries().sort((a, b) => staffName(a.teacherId).localeCompare(staffName(b.teacherId)) || String(a.r.name || a.r.title).localeCompare(String(b.r.name || b.r.title)));
-    if (!rows.length) return '<div class="card empty">No access matches these filters. Nothing is shared yet, or the filters are too narrow.</div>';
-    return `<p class="small muted section-note">Who can reach which tab or quiz, and how. Quizzes inside a shared tab follow the tab unless they are shared directly (that wins).</p>
+    if (!rows.length) return '<div class="card empty">No access matches.</div>';
+    return `
       <div class="card table-card"><div class="table-wrap"><table class="data-table collab-table">
       <thead><tr><th>Teacher</th><th>Resource</th><th>Owner</th><th>Access</th><th>Through</th><th class="actions-col">Actions</th></tr></thead>
       <tbody>${rows.map((e) => `<tr>
@@ -196,7 +196,7 @@ export class CollabView {
     const me = session.teacherId;
     const tabs = teacher.categories.filter((c) => c.ownerId !== me && shareFor(c)).filter((c) => this.filters.type !== "quiz" && this.match(c.name));
     const quizzes = [...teacher.quizzes.values()].filter((q) => q.ownerId !== me && shareFor(q)).filter((q) => this.filters.type !== "tab" && this.match(q.title));
-    if (!tabs.length && !quizzes.length) return '<div class="card empty">Nothing is shared with you yet. When the Admin or a colleague shares a tab or quiz, it appears here and on the Quizzes page under Shared with me.</div>';
+    if (!tabs.length && !quizzes.length) return '<div class="card empty">Nothing is shared with you yet.</div>';
     const row = (type, r) => {
       const p = shareFor(r);
       return `<tr><td><b>${escapeHtml(r.name || r.title)}</b>${type === "quiz" && r.categoryId && tabIndex.has(r.categoryId) ? `<div class="small muted">In tab ${escapeHtml(categoryName(r.categoryId, teacher.categories))}</div>` : ""}</td>
@@ -212,8 +212,8 @@ export class CollabView {
   }
 
   byMeHtml() {
-    return `<p class="small muted section-note">Your own tabs and quizzes that you shared. The Admin can always see and manage them.</p>`
-      + this.resourceTable(this.sharedRows(session.teacherId), { emptyText: "You have not shared anything. Open one of your tabs on the Quizzes page and press Share…." });
+    return ``
+      + this.resourceTable(this.sharedRows(session.teacherId), { emptyText: "Nothing shared yet." });
   }
 
   // ------------------------------------------------------------ activity
@@ -250,7 +250,7 @@ export class CollabView {
       && (!this.filters.type || a.resourceType === this.filters.type || (!a.resourceType && this.filters.type === "quiz" && /^quiz_/.test(a.action)))
       && this.match(`${a.text} ${a.resourceName || ""}`));
     const icon = (a) => ({ tab: "folder", quiz: "file-lines" }[a.resourceType] || (RES.test(a.action) ? "file-lines" : "circle-dot"));
-    return `<div class="card table-card"><div class="card-head"><div><h2>Activity</h2><p class="card-sub">${isAdmin() ? "Everything done in the dashboard, newest first." : "Changes to tabs and quizzes you can access, newest first."}</p></div>
+    return `<div class="card table-card"><div class="card-head"><div><h2>Activity</h2></div>
       <button type="button" class="btn btn-small" data-cact="refresh">Refresh</button></div>
       ${list.length ? `<ul class="activity-list">${list.slice(0, 300).map((a) => `<li>
         <span class="act-icon" aria-hidden="true"><i class="fa-solid fa-${icon(a)}"></i></span>

@@ -17,7 +17,7 @@ export class BackupImport {
     this.onImported = onImported;
     this.state = null;
     this.el.innerHTML = `
-      <div class="card-head"><div><h2>Restore from a backup</h2><p class="card-sub">Use a backup file from Export. Existing records are not overwritten.</p></div></div>
+      <div class="card-head"><div><h2>Restore from a backup</h2></div></div>
       <label class="file-drop">
           <input type="file" class="native-hidden" accept=".json,application/json" data-b="file" aria-label="Backup file">
           <span class="file-drop-icon" aria-hidden="true"></span>

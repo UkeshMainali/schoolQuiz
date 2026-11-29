@@ -62,7 +62,7 @@ export class SettingsAdmin {
               <div class="field">
                 <label for="setPass">Default pass mark (%)</label>
                 <input type="number" id="setPass" min="1" max="100" required value="${escapeHtml(this.pass)}">
-                <p class="hint">Used when a quiz has no pass mark of its own.</p>
+                
               </div>
             </div>
             <div class="card save-card">

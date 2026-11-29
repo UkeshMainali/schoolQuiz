@@ -19,13 +19,13 @@ import { escapeHtml, friendlyError, confirmDialog, inputDialog, formModal, plura
 import { openClassroom, openClassroomPicker } from "./classroom.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
 import { session, isAdmin, ownsQuiz, myGrades, mySections, sectionsText, quizForMyClasses, NO_PERMISSION } from "./roles.js";
-import { quizAccess, tabAccess, canMoveTo, accessLabel, shareFor, presetLabel } from "./permissions.js";
+import { quizAccess, tabAccess, canMoveTo, accessLabel, shareFor, presetLabel, canGrant, openState, openChange, openTargets } from "./permissions.js";
 import { openShareDialog, describeShareChange, audienceFor, sharedSummary, loadStaff, staffName } from "./sharing.js";
 import { openQuizResults } from "./sharedResults.js";
 import { countAttempts, attemptIdParts } from "./records.js";
 import { logActivity } from "./auth.js";
 import {
-  ALL, SHARED_QUIZZES, UNCATEGORIZED, addCategory, renameCategory, deleteCategory, moveQuizzes,
+  ALL, SHARED_QUIZZES, UNCATEGORIZED, addCategory, renameCategory, saveShares, deleteCategory, moveQuizzes,
   nameProblem, categoryOf, categoryName, updateStamp
 } from "./quizCategories.js";
 
@@ -36,7 +36,9 @@ const bulkBatchSize = () => (isAdmin() ? 400 : 10);
 const TAB_KEY = "cq_quiz_tab";
 
 // Sort values for the quiz table columns.
-const STATUS_ORDER = (q) => (q.archived ? 2 : q.active ? 0 : 1);
+const STATUS_ORDER = (q) => (q.archived ? 2 : isOpen(q) ? 0 : 1);
+/** Open from this user's point of view: for one of their sections (Admin: for any). */
+const isOpen = (q) => openState(q, teacher.settings).openForMe;
 const QUIZ_VALUE = {
   title: (q) => q.title,
   grade: (q) => q.grade,
@@ -126,19 +128,19 @@ export class QuizAdmin {
     this.qsize = getPageSize("quizzes");
     this.el.innerHTML = `
       <div class="card">
-        <div class="card-head"><div><h2>Add quizzes</h2><p class="card-sub">Upload a question bank file.</p></div></div>
+        <div class="card-head"><div><h2>Add quizzes</h2></div></div>
         <label class="file-drop">
           <input type="file" class="native-hidden" accept=".json,application/json" multiple data-q="file" aria-label="Question bank files">
           <span class="file-drop-icon" aria-hidden="true"></span>
           <span class="file-drop-text"><b>Choose question bank files</b> or drop them here</span>
-          <span class="file-drop-sub">JSON · nothing is saved until you press Add</span>
+          
         </label>
         <div data-q="preview"></div>
       </div>
 
       <div class="card cm-launch">
         <span class="cm-launch-icon" aria-hidden="true"><i class="fa-solid fa-chalkboard-user"></i></span>
-        <div class="cm-launch-text"><h2>Live Classroom Mode</h2><p class="card-sub">Present a quiz on the projector and check answers with the class. Nothing is saved.</p></div>
+        <div class="cm-launch-text"><h2>Live Classroom Mode</h2></div>
         <button type="button" class="btn btn-primary" data-q="live-pick" data-icon="play">Start Live Classroom</button>
       </div>
 
@@ -413,7 +415,7 @@ export class QuizAdmin {
       if (custom.ownerId !== me) info.push(`<span class="tab-owner-chip"><i class="fa-solid fa-user" aria-hidden="true"></i>${custom.ownerRole === "admin" ? "Admin" : escapeHtml(custom.ownerName || "Teacher")}'s tab</span>`);
       if (!isAdmin() && a.shared) info.push(`<span class="badge badge-info">Your access: ${escapeHtml(accessLabelForTab(custom))}</span>`);
       if (a.owner || isAdmin()) info.push(`<span class="small muted">${escapeHtml(sharedSummary(custom))}</span>`);
-    } else if (this.tab === SHARED_QUIZZES) info.push('<span class="small muted">Quizzes shared with you one by one.</span>');
+    } else if (this.tab === SHARED_QUIZZES) void 0;
     this.$("tab-actions").innerHTML = (custom ? `
       <div class="tab-info">${info.join("")}</div>
       ${a.share ? '<button type="button" class="btn btn-small" data-tab-act="share" data-icon="user-group">Share…</button>' : ""}
@@ -579,8 +581,8 @@ export class QuizAdmin {
 
   statusMatches(q) {
     switch (this.filters.status) {
-      case "open": return !q.archived && !!q.active;
-      case "closed": return !q.archived && !q.active;
+      case "open": return !q.archived && isOpen(q);
+      case "closed": return !q.archived && !isOpen(q);
       case "archived": return !!q.archived;
       case "all": return true;
       default: return !q.archived;
@@ -666,8 +668,8 @@ export class QuizAdmin {
     const sel = this.selectedQuizzes();
     const count = (k, test = () => true) => sel.filter((q) => quizAccess(q)[k] && test(q)).length;
     const nMove = count("move");
-    const nOpen = count("publish", (q) => !q.archived && !q.active);
-    const nClose = count("publish", (q) => !q.archived && q.active);
+    const nOpen = count("publish", (q) => !q.archived && !isOpen(q) && canOpen(q));
+    const nClose = count("publish", (q) => !q.archived && isOpen(q));
     const nDur = count("edit", (q) => !q.archived);
     const nArch = count("archive", (q) => !q.archived);
     const nUnarch = count("archive", (q) => q.archived);
@@ -705,15 +707,16 @@ export class QuizAdmin {
     if (act === "share") return this.bulkShare(ok);
     if (act === "open" || act === "close") {
       const opening = act === "open";
-      let list = ok.filter((q) => !q.archived && !!q.active !== opening);
-      const blocked = opening ? list.filter((q) => quizAccess(q).full && !isAdmin() && !classesOk(q)) : [];
+      let list = ok.filter((q) => !q.archived && isOpen(q) !== opening);
+      const blocked = opening ? list.filter((q) => !canOpen(q)) : [];
       list = list.filter((q) => !blocked.includes(q));
       if (!list.length) { appNotice(opening ? "The selected quizzes are already open (or archived)." : "The selected quizzes are already closed.", "info"); return; }
-      const sure = await confirmDialog({ title: `${opening ? "Open" : "Close"} ${pluralize(list.length, "quiz", "quizzes")}?`, text: opening ? "Students of the chosen grades and sections can start them at once." : "Students can no longer start them. Attempts already started can still be submitted.", okText: opening ? "Open" : "Close" });
+      const sure = await confirmDialog({ title: `${opening ? "Open" : "Close"} ${pluralize(list.length, "quiz", "quizzes")}?`, text: opening ? (isAdmin() ? "Students of each quiz's sections can start them at once." : "Students of your own sections can start them at once. Other teachers' sections are not changed.") : (isAdmin() ? "Students of every section can no longer start them. Attempts already started can still be submitted." : "Students of your sections can no longer start them. Other teachers' sections are not changed."), okText: opening ? "Open" : "Close" });
       if (!sure) return;
-      await this.bulkUpdate(list, (q) => (opening && !q.firstOpenedAt ? { active: true, firstOpenedAt: Timestamp.now() } : { active: opening }));
+      const changes = new Map(list.map((q) => [q.id, { ...openChange(q, teacher.settings, opening), ...(opening && !q.firstOpenedAt ? { firstOpenedAt: Timestamp.now() } : {}) }]));
+      await this.bulkUpdate(list, (q) => changes.get(q.id));
       this.logBulk(opening ? "quiz_opened" : "quiz_closed", `${opening ? "Opened" : "Closed"} ${pluralize(list.length, "quiz", "quizzes")}`, list.map((q) => q.id));
-      return this.bulkDone(`${opening ? "Opened" : "Closed"} ${pluralize(list.length, "quiz", "quizzes")}.${blocked.length ? ` ${pluralize(blocked.length, "quiz is", "quizzes are")} for classes you are not assigned to and stayed closed.` : ""}${skipNote}`);
+      return this.bulkDone(`${opening ? "Opened" : "Closed"} ${pluralize(list.length, "quiz", "quizzes")}.${blocked.length ? ` ${pluralize(blocked.length, "quiz is", "quizzes are")} for a grade you have no section in, and stayed closed.` : ""}${skipNote}`);
     }
     if (act === "duration") {
       const list = ok.filter((q) => !q.archived);
@@ -775,9 +778,9 @@ export class QuizAdmin {
   /** Admin (or teachers allowed to share): the same access for several quizzes at once. */
   async bulkShare(list) {
     if (list.length === 1) return this.shareQuiz(list[0]);
-    if (!isAdmin()) { appNotice("Share quizzes one at a time: use Share… in a quiz's ⋯ menu.", "info"); return undefined; }
     const res = await openShareDialog({ kind: "quiz", resource: { id: "", title: `${list.length} quizzes`, shares: {} }, access: { share: true }, myPerms: null, ownerOfResource: true, dryRun: true });
     if (!res) return undefined;
+    if (!isAdmin()) return this.teacherBulkShare(list, res);
     // Adds or changes the chosen teachers' access on every quiz; other teachers' access stays.
     const size = bulkBatchSize();
     for (let i = 0; i < list.length; i += size) {
@@ -791,6 +794,39 @@ export class QuizAdmin {
     }
     this.logBulk("quiz_shared", `Shared ${pluralize(list.length, "quiz", "quizzes")}: ${describeShareChange(res, "quiz")}`, list.map((q) => q.id));
     return this.bulkDone(`Shared ${pluralize(list.length, "quiz", "quizzes")}.`);
+  }
+
+  /**
+   * A teacher shares several quizzes at once. Same rules as one at a time:
+   * one teacher per write, never "Share access", and on a quiz shared with
+   * them at most their own permissions. Quizzes where the access cannot be
+   * given are skipped and reported.
+   */
+  async teacherBulkShare(list, res) {
+    const targets = Object.keys(res.shares || {});
+    if (!targets.length) return undefined;
+    if (targets.some((id) => res.shares[id]?.share)) { appNotice("Only the Admin can give Share access.", "error"); return undefined; }
+    let done = 0;
+    const skipped = new Set();
+    for (const q of list) {
+      const a = quizAccess(q);
+      let cur = { ...(q.shares || {}) };
+      for (const id of targets) {
+        if (id === q.ownerId || !canGrant(a, a.full, a.perms, res.shares[id], cur[id])) { skipped.add(q.id); continue; }
+        try {
+          cur = await saveShares("quizzes", q.id, { ...cur, [id]: res.shares[id] }, id);
+          done++;
+        } catch (err) {
+          console.error(err);
+          skipped.add(q.id);
+        }
+      }
+      q.shares = cur; q.sharedWith = Object.keys(cur);
+    }
+    const ok = list.filter((q) => !skipped.has(q.id));
+    if (done) this.logBulk("quiz_shared", `Shared ${pluralize(ok.length, "quiz", "quizzes")}: ${describeShareChange(res, "quiz")}`, ok.map((q) => q.id));
+    this.bulkDone(`Shared ${pluralize(ok.length, "quiz", "quizzes")}.${skipped.size ? ` ${pluralize(skipped.size, "quiz was", "quizzes were")} skipped: you cannot give that access there (more than your own access, or the teacher owns it).` : ""}`);
+    return undefined;
   }
 
   async shareQuiz(quiz) {
@@ -812,8 +848,11 @@ export class QuizAdmin {
     const kind = q.merged
       ? `<span class="badge badge-info" title="${escapeHtml(lessons.map((l) => l.title).join(", "))}">Merged · ${lessons.length} lessons</span>`
       : '<span class="badge badge-muted">Individual</span>';
+    const os = openState(q, teacher.settings);
+    const secList = (l) => l.map((x) => escapeHtml(x)).join(", ");
     const status = q.archived ? '<span class="badge badge-muted">Archived</span>'
-      : q.active ? '<span class="badge badge-success">Open</span>' : '<span class="badge">Closed</span>';
+      : (os.openForMe ? `<span class="badge badge-success" title="Open for ${q.grade ? `Grade ${escapeHtml(q.grade)}, Section ` : ""}${secList(os.open)}">Open</span>` : '<span class="badge">Closed</span>')
+        + (q.grade && (isAdmin() ? os.open.length && Array.isArray(q.openSections) : os.others.length) ? `<div class="small muted open-secs">${isAdmin() ? `Sections ${secList(os.open)}` : `Open in ${secList(os.others)}`}</div>` : "");
     const cat = categoryOf(q, teacher.categories);
     const created = q.createdAt || q.importedAt;
     const sel = this.selected.has(q.id);
@@ -845,7 +884,7 @@ export class QuizAdmin {
         <td>${status}</td>
         <td class="small nowrap" title="${created ? escapeHtml(formatDateTime(created)) : ""}${q.updatedAt ? ` · Last changed ${escapeHtml(formatDateTime(q.updatedAt))}${q.updatedByName ? ` by ${escapeHtml(q.updatedByName)}` : ""}` : ""}">${created ? escapeHtml(formatDate(created)) : "—"}</td>
         <td class="actions-cell">
-          ${q.archived || !a.publish ? "" : `<button type="button" class="btn btn-small" data-act="toggle" data-id="${id}">${q.active ? "Close" : "Open"}</button>`}
+          ${q.archived || !a.publish || (!os.openForMe && !canOpen(q)) ? "" : `<button type="button" class="btn btn-small" data-act="toggle" data-id="${id}">${os.openForMe ? "Close" : "Open"}</button>`}
           ${a.edit ? `<button type="button" class="btn btn-small" data-act="edit" data-id="${id}">Edit</button>` : ""}
           <button type="button" class="btn btn-small btn-live" data-act="live" data-id="${id}" data-icon="chalkboard-user" title="Live Classroom Mode: present this quiz to the class" aria-label="Live Classroom Mode for ${escapeHtml(q.title)}">Live</button>
           ${items.length ? `<details class="menu menu-right">
@@ -870,9 +909,12 @@ export class QuizAdmin {
       if (need && !a[need]) { appNotice(NO_PERMISSION, "error"); return; }
       const log = (action, text) => logActivity(action, text, quiz.id, { visibleTo: audienceFor(quiz), resourceType: "quiz", resourceId: quiz.id, resourceName: quiz.title });
       if (act === "toggle") {
-        if (!quiz.active && a.full && !classesOk(quiz)) { appNotice("This quiz is for a grade or section you are not assigned to, so it cannot be opened. Edit its grade and sections first, or contact the Admin.", "error"); return; }
-        await this.setStatus(quiz, { active: !quiz.active }, `"${quiz.title}" is now ${quiz.active ? "closed" : "open for students"}.`);
-        log(quiz.active ? "quiz_opened" : "quiz_closed", `${quiz.active ? "Opened" : "Closed"} quiz "${quiz.title}"`);
+        const opening = !isOpen(quiz);
+        if (opening && !canOpen(quiz)) { appNotice(`You have no section of Grade ${quiz.grade || "?"} to open this quiz for. Contact the Admin.`, "error"); return; }
+        const secs = openTargets(quiz, teacher.settings);
+        const where = quiz.grade && secs.length ? ` for Section ${secs.join(", ")}` : "";
+        await this.setStatus(quiz, openChange(quiz, teacher.settings, opening), `"${quiz.title}" is now ${opening ? `open${where}` : `closed${isAdmin() ? "" : where}`}.`);
+        log(opening ? "quiz_opened" : "quiz_closed", `${opening ? "Opened" : "Closed"} quiz "${quiz.title}"${isAdmin() && !opening ? "" : where}`);
       }
       else if (act === "archive") {
         const ok = await confirmDialog({
@@ -896,7 +938,7 @@ export class QuizAdmin {
 
   async setStatus(quiz, changes, message) {
     // The first time a quiz is opened it counts as assigned to its students (Check My Results).
-    const opened = changes.active && !quiz.firstOpenedAt ? { firstOpenedAt: serverTimestamp() } : {};
+    const opened = changes.active && !quiz.firstOpenedAt && (!changes.openSections || changes.openSections.length) ? { firstOpenedAt: serverTimestamp() } : {};
     const batch = writeBatch(db);
     batch.update(doc(db, "quizzes", quiz.id), { ...changes, ...opened, ...updateStamp() });
     await batch.commit();
@@ -917,6 +959,8 @@ export class QuizAdmin {
     const durationChanged = values.durationMin !== quizDuration(quiz);
     const meta = { title: values.title, description: values.description, passPercent: values.passPercent, durationMin: values.durationMin, ...updateStamp() };
     if (!lockClasses) Object.assign(meta, { grade: values.grade, sections: values.sections });
+    // A new grade: the old grade's open sections no longer apply, so the quiz closes.
+    if (!lockClasses && values.grade !== (quiz.grade || "") && quiz.active) Object.assign(meta, { active: false, openSections: [] });
     const keyChanges = { title: values.title, passPercent: values.passPercent };
     // A new pass mark changes results, so give the answer key a new version
     // stamp: existing results then show "Needs regrading".
@@ -1061,9 +1105,9 @@ export class QuizAdmin {
       <h4>2. Separate quizzes or one merged quiz?</h4>
       <div class="radio-cards">
         <label class="radio-card"><input type="radio" name="impMode" data-imp="mode" value="separate" ${imp.mode === "separate" ? "checked" : ""}>
-          <span><b>Separate quizzes</b><br><span class="small muted">Each ticked lesson becomes its own quiz.</span></span></label>
+          <span><b>Separate quizzes</b></span></label>
         <label class="radio-card"><input type="radio" name="impMode" data-imp="mode" value="merge" ${imp.mode === "merge" ? "checked" : ""}>
-          <span><b>Merge into one quiz</b><br><span class="small muted">Ticked lessons become one quiz.</span></span></label>
+          <span><b>Merge into one quiz</b></span></label>
       </div>
       <div class="field merge-title" ${imp.mode === "merge" ? "" : "hidden"}>
         <label for="impTitle">Title of the merged quiz</label>
@@ -1077,7 +1121,7 @@ export class QuizAdmin {
       <div class="field">
         <label for="impDuration">Test duration</label>
         ${durationFieldHtml("impDuration", imp.durationMin)}
-        <p class="small muted">The timer starts when a student presses Begin. When it reaches zero, the quiz is submitted automatically.</p>
+        
       </div>
       <div class="field">
         <label for="impTab">Add the new quizzes to this tab</label>
@@ -1125,7 +1169,7 @@ export class QuizAdmin {
           ${isAdmin() ? `<label class="chip-check"><input type="checkbox" data-imp="sec-all" data-g="${escapeHtml(g)}"${all ? " checked" : ""}><span>All sections</span></label>` : ""}
           ${secs.map((x) => `<label class="chip-check"><input type="checkbox" data-imp="sec" data-g="${escapeHtml(g)}" value="${escapeHtml(x)}"${chosen.includes(x) ? " checked" : ""}><span>${escapeHtml(x)}</span></label>`).join("")}
         </div></div>`;
-    }).join("") + `<p class="small muted">${isAdmin() ? "Only students of the ticked sections see the quiz. All sections: every section of the grade." : "You can choose only the sections assigned to you."}</p>`;
+    }).join("") + ``;
   }
 
   onImportChange(e) {
@@ -1284,7 +1328,7 @@ export class QuizAdmin {
           const owner = replacing && existing.ownerId
             ? { ownerId: existing.ownerId, ownerRole: existing.ownerRole || "admin", ownerName: existing.ownerName || "" }
             : { ownerId: session.teacherId, ownerRole: isAdmin() ? "admin" : "teacher", ownerName: session.name || (isAdmin() ? "Admin" : session.username) };
-          const keep = replacing ? Object.fromEntries(["creatorId", "creatorName", "shares", "sharedWith", "lastShareTarget", "previousOwner", "portalVisibility", "firstOpenedAt"]
+          const keep = replacing ? Object.fromEntries(["creatorId", "creatorName", "shares", "sharedWith", "lastShareTarget", "previousOwner", "portalVisibility", "firstOpenedAt", "openedSections"]
             .filter((k) => existing[k] !== undefined).map((k) => [k, existing[k]])) : { creatorId: session.teacherId, creatorName: owner.ownerName };
           const lockClasses = replacing && !isAdmin() && !acc.full && !acc.own;
           batch.set(doc(db, "quizzes", id), {
@@ -1296,7 +1340,7 @@ export class QuizAdmin {
             createdBy: replacing ? (existing.createdBy || owner.ownerName) : owner.ownerName,
             passPercent: quiz.passPercent ?? null,
             durationMin: durationMin || 0,
-            active: replacing ? (acc.publish ? this.imp.open || !!existing.active : !!existing.active) : this.imp.open,
+            ...importOpenFields(replacing ? existing : null, { ...toQuizMeta(quiz), sections: lockClasses ? (existing.sections || []) : (quiz.sections || []), ...(lockClasses ? { grade: existing.grade || "" } : {}), ownerId: owner.ownerId }, this.imp.open, !replacing || acc.publish),
             ...(this.imp.open && !(replacing && existing.firstOpenedAt) && (!replacing || acc.publish) ? { firstOpenedAt: importedAt } : {}),
             archived: replacing && !acc.archive ? !!existing.archived : false,
             // replaced quizzes keep their tab; new ones go to the chosen tab
@@ -1333,13 +1377,27 @@ export class QuizAdmin {
 }
 
 /** Modal form for a quiz's details. Resolves with the new values or null. */
-/** The quiz's grade and sections are allowed for the user (teachers: their classes). */
-function classesOk(q) {
-  if (isAdmin()) return true;
-  const mine = session.classes[String(q.grade || "")] || [];
-  const secs = Array.isArray(q.sections) ? q.sections : [];
-  return !!mine.length && !!secs.length && secs.every((s) => mine.includes(s));
+/**
+ * Open state of an added or replaced quiz: "Open now" opens it for the user's
+ * sections; a replaced quiz otherwise keeps its open sections (if its grade did not change).
+ */
+function importOpenFields(existing, next, openNow, mayPublish) {
+  const settings = teacher.settings;
+  if (existing && (!mayPublish || !openNow)) {
+    if (String(existing.grade || "") !== String(next.grade || "") && existing.active) return { active: false, ...(next.grade ? { openSections: [] } : {}) };
+    return Array.isArray(existing.openSections) ? { active: !!existing.active, openSections: existing.openSections } : { active: !!existing.active };
+  }
+  if (!openNow) return { active: false, ...(next.grade ? { openSections: [] } : {}) };
+  const base = existing && String(existing.grade || "") === String(next.grade || "") ? existing : { ...next, active: false, openSections: [] };
+  return openChange({ ...base, grade: next.grade, sections: next.sections, ownerId: next.ownerId }, settings, true);
 }
+
+/** The user has at least one section to open this quiz for (Admin: always). */
+function canOpen(q) {
+  if (isAdmin()) return true;
+  return !!q.grade && openTargets(q, teacher.settings).length > 0;
+}
+
 
 function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
   const backdrop = document.createElement("div");
@@ -1348,15 +1406,15 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
     <form class="modal" role="dialog" aria-modal="true" aria-labelledby="eqTitle" novalidate>
       <h2 id="eqTitle">Edit quiz details</h2>
       <div class="field"><label for="eqName">Title</label><input type="text" id="eqName" maxlength="120" required></div>
-      ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p><p class="small muted">Only the quiz's owner or the Admin can change who takes it.</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
+      ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
         <select id="eqGrade">${grades.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join("")}${quiz.grade ? "" : '<option value="">Any grade (older quiz)</option>'}</select>
-        <p class="small muted">Only students of this grade see the quiz.</p></div>
+        </div>
       <div class="field"><span class="label">Sections</span><div class="class-secs" id="eqSecs"></div></div>`}
       <div class="field"><label for="eqDesc">Information for students (optional)</label><textarea id="eqDesc" rows="3" maxlength="500"></textarea></div>
       <div class="field"><label for="eqPass">Pass mark % (leave empty for the school default, ${escapeHtml(defaultPass)}%)</label><input type="number" id="eqPass" min="1" max="100"></div>
       <div class="field"><label for="eqDuration">Test duration</label>${durationFieldHtml("eqDuration", quizDuration(quiz))}
-        <p class="small muted">Applies to attempts started from now on. Students already taking the quiz keep their time.</p></div>
-      <p class="small muted">To change questions, upload the file again and choose Replace.</p>
+        </div>
+      
       <p class="small error-text" data-err></p>
       <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
     </form>`;
@@ -1415,7 +1473,7 @@ async function durationDialog(list) {
     title: `Set the test duration of ${pluralize(list.length, "quiz", "quizzes")}`,
     okText: "Set duration",
     body: `<div class="field"><label for="bdDuration">Test duration</label>${durationFieldHtml("bdDuration", current.length === 1 ? current[0] : 0)}
-      <p class="small muted">${current.length === 1 ? `Now: ${current[0] ? durationLabel(current[0], { long: true }) : "no time limit"}.` : "The selected quizzes have different time limits now."} Applies to attempts started from now on.</p></div>
+      <p class="small muted">${current.length === 1 ? `Now: ${current[0] ? durationLabel(current[0], { long: true }) : "no time limit"}.` : "Different time limits now."}</p></div>
       <p class="small error-text" data-err hidden></p>`,
     onOpen: (root) => bindDurationField(root),
     collect: (root) => {

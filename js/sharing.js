@@ -107,7 +107,7 @@ export async function openShareDialog({ kind, resource, access, myPerms = null, 
   backdrop.innerHTML = `
     <form class="modal modal-wide share-modal" role="dialog" aria-modal="true" aria-labelledby="shTitle" novalidate>
       <h2 id="shTitle">Share ${kind === "tab" ? "tab" : dryRun ? "" : "quiz"}${dryRun ? "" : ":"} ${escapeHtml(resource.name || resource.title)}</h2>
-      ${dryRun ? '<p class="small muted">The teachers you tick get this access on every selected quiz. Access other teachers already have stays as it is.</p>' : ""}
+      ${dryRun ? '' : ""}
       <p class="small muted">${kind === "tab"
         ? "Teachers get these permissions for every quiz in this tab. A quiz shared on its own keeps its own permissions."
         : "These permissions apply to this quiz only and win over the permissions of its tab. The tab itself is not shared."}

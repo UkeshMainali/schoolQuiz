@@ -176,7 +176,7 @@ export class RequestsView {
     this.filter = isAdmin() ? "pending" : "";
     this.sort = { key: "created", dir: "desc" };
     this.el.innerHTML = `
-      ${isAdmin() ? "" : `<div class="card"><div class="card-head"><div><h2>Ask the Admin</h2><p class="card-sub">For things only the Admin can do, such as correcting a student's name or printing records.</p></div>
+      ${isAdmin() ? "" : `<div class="card"><div class="card-head"><div><h2>Ask the Admin</h2></div>
         <button type="button" class="btn btn-primary" data-r="new" data-icon="paper-plane">New request</button></div></div>`}
       <div class="card table-card">
         <div class="card-head">
