@@ -6,49 +6,200 @@
   <title>About · Exam Evaluation System</title>
   <meta name="theme-color" content="#1A73E8">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="assets/img/favicon-32.png" type="image/png" sizes="32x32">
-  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
-  <link rel="manifest" href="assets/site.webmanifest">
-  <meta name="description" content="About Exam Evaluation System (EES) and its creator.">
+  <meta name="description" content="The story and the creator behind Exam Evaluation System (EES).">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Caveat:wght@600;700&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/quiz.css">
+  <link rel="stylesheet" href="css/about.css">
 </head>
-<body>
+<body class="ab-page">
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="index.html"><img class="brand-logo" src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
       <nav class="header-actions" aria-label="Site">
-        <a class="btn btn-ghost btn-header" href="index.html" data-icon="house" aria-label="Quizzes"><span class="btn-text">Quizzes</span></a>
-        <a class="btn btn-header btn-header-primary" href="dashboard.html" data-icon="chalkboard-user" aria-label="Staff login"><span class="btn-text">Staff login</span></a>
+        <a class="btn btn-ghost btn-header" href="index.html" data-icon="none" aria-label="Quizzes"><i class="fa-solid fa-house" aria-hidden="true"></i><span class="btn-text">Quizzes</span></a>
+        <a class="btn btn-header btn-header-primary" href="dashboard.html" data-icon="none" aria-label="Staff login"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i><span class="btn-text">Staff login</span></a>
       </nav>
     </div>
   </header>
 
-  <main class="container about">
-    <section class="about-hero">
-      <span class="eyebrow">About</span>
-      <h1>Quizzes made simple for the classroom</h1>
-      <p class="lead">Students type their name once and see the quizzes for their grade. Teachers grade, review, print and follow each student's progress from one dashboard.</p>
-    </section>
+  <main class="ab">
+    <!-- ============ HERO ============ -->
+    <section class="ab-hero">
+      <div class="ab-wrap ab-hero-grid">
+        <div class="ab-hero-text">
+          <span class="ab-eyebrow ab-in">The mind behind EES</span>
+          <!-- EDIT: creator name -->
+          <h1 class="ab-name ab-in" style="--d:.08s"><span>Ukesh</span> <span>Mainali<span class="ab-dot">.</span></span></h1>
+          <!-- EDIT: role line -->
+          <p class="ab-role ab-in" style="--d:.16s">Designer &amp; developer of <strong>Exam Evaluation System</strong></p>
+          <!-- EDIT: one-line motto -->
+          <p class="ab-tagline ab-in" style="--d:.24s">Be real. Do one step better every day.</p>
+          <div class="ab-cta ab-in" style="--d:.32s">
+            <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i>Say hello</a>
+            <a class="ab-btn ab-btn-ghost" href="#journey"><i class="fa-solid fa-route" aria-hidden="true"></i>See the journey</a>
+          </div>
+        </div>
 
-    <section class="feature-grid">
-      <div class="feature"><i class="fa-solid fa-user-graduate" aria-hidden="true"></i><h3>For students</h3><p>One question at a time, answers saved as you go, and a clear list of what is done.</p></div>
-      <div class="feature"><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i><h3>For teachers</h3><p>Grading, review, student history, analysis and reports that print as one PDF.</p></div>
-      <div class="feature"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><h3>Private by design</h3><p>Answer keys and other students' results are never sent to student devices.</p></div>
-    </section>
-
-    <section class="card creator">
-      <div class="creator-mark" aria-hidden="true"><i class="fa-solid fa-code"></i></div>
-      <div class="creator-body">
-        <span class="eyebrow">Creator</span>
-        <h2>Made by @mainaliukesh.143783333</h2>
-        <p class="muted">Questions, ideas or feedback about Exam Evaluation System? Get in touch on Instagram.</p>
+        <div class="ab-portrait ab-in" style="--d:.1s">
+          <svg class="ab-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96"/></svg>
+          <div class="ab-blob" aria-hidden="true"></div>
+          <div class="ab-cut">
+            <picture>
+              <source srcset="assets/img/creator.webp" type="image/webp">
+              <img src="assets/img/creator.webp" alt="Portrait of Ukesh Mainali, creator of EES" width="900" height="875">
+            </picture>
+          </div>
+          <span class="ab-chip ab-chip-a"><i class="fa-solid fa-code-branch" aria-hidden="true"></i>v3.5</span>
+          <span class="ab-chip ab-chip-b"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>215 checks passing</span>
+          <span class="ab-chip ab-chip-c"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Built in 8 days</span>
+        </div>
       </div>
-      <a class="btn btn-primary btn-instagram" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer" data-icon="none"><i class="fa-brands fa-instagram" aria-hidden="true"></i>Follow on Instagram</a>
+      <a class="ab-scroll" href="#numbers" aria-label="Scroll down"><span></span></a>
+    </section>
+
+    <!-- ============ BY THE NUMBERS ============ -->
+    <section class="ab-numbers" id="numbers">
+      <div class="ab-wrap ab-num-grid">
+        <div class="ab-num ab-rv"><b data-count="8">0</b><span>days</span></div>
+        <div class="ab-num ab-rv" style="--d:.06s"><b data-count="11">0</b><span>releases</span></div>
+        <div class="ab-num ab-rv" style="--d:.12s"><b data-count="19000" data-suffix="+">0</b><span>lines of code</span></div>
+        <div class="ab-num ab-rv" style="--d:.18s"><b data-count="215">0</b><span>automated checks</span></div>
+        <div class="ab-num ab-rv" style="--d:.24s"><b data-count="48">0</b><span>modules</span></div>
+      </div>
+    </section>
+
+    <!-- ============ STORY ============ -->
+    <section class="ab-story">
+      <div class="ab-wrap">
+        <h2 class="ab-h2 ab-rv">From paper to platform</h2>
+        <div class="ab-story-grid">
+          <!-- EDIT: story text -->
+          <article class="ab-step ab-rv">
+            <span class="ab-step-ico"><i class="fa-solid fa-file-pen" aria-hidden="true"></i></span>
+            <span class="ab-step-k">The problem</span>
+            <p>Stacks of paper tests, hours of marking, and results that arrived too late to help.</p>
+          </article>
+          <article class="ab-step ab-rv" style="--d:.08s">
+            <span class="ab-step-ico"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i></span>
+            <span class="ab-step-k">The idea</span>
+            <p>A quiz any student can open in seconds, marked the moment they press submit.</p>
+          </article>
+          <article class="ab-step ab-rv" style="--d:.16s">
+            <span class="ab-step-ico"><i class="fa-solid fa-rocket" aria-hidden="true"></i></span>
+            <span class="ab-step-k">The result</span>
+            <p>EES: grading, live classrooms, analysis and a results portal, all free to run.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ JOURNEY ============ -->
+    <section class="ab-journey" id="journey">
+      <div class="ab-wrap">
+        <h2 class="ab-h2 ab-rv">One week, eleven releases</h2>
+        <ol class="ab-tl">
+          <li class="ab-tl-line" aria-hidden="true"><span class="ab-tl-fill"></span></li>
+
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>22 Nov</time><span class="ab-ver">v1.0</span></div>
+              <h3>The first quiz</h3>
+              <p>Name, roll number, start. Answers save as you go.</p>
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>23 Nov</time><span class="ab-ver">v2.0</span></div>
+              <h3>Real question banks</h3>
+              <p>Unlimited quizzes, grading, review and archive.</p>
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>23 Nov</time><span class="ab-ver">Design</span></div>
+              <h3>A professional look</h3>
+              <p>Custom controls, a sidebar and one-click PDF reports.</p>
+              <img class="ab-shot" src="assets/shots/s-v1.jpg" alt="Results page" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>25 Nov</time><span class="ab-ver">Phase 3</span></div>
+              <h3>Tabs, paging, class sizes</h3>
+              <p>Hundreds of records, still instant.</p>
+              <img class="ab-shot" src="assets/shots/s-p3.jpg" alt="Quizzes page with tabs" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+          <li class="ab-ms ab-ms-key ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>26 Nov</time><span class="ab-ver">Brand</span></div>
+              <h3>EES is born</h3>
+              <p>A new name and a hand-drawn monoline logo.</p>
+              <div class="ab-logo-tile"><img src="assets/img/ees_icon.svg" alt="EES icon" width="120" height="120" loading="lazy"></div>
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>26 Nov</time><span class="ab-ver">v3.0</span></div>
+              <h3>Admin and teachers</h3>
+              <p>Roles for every grade and section.</p>
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>27 Nov</time><span class="ab-ver">v3.1</span></div>
+              <h3>Live, everywhere</h3>
+              <p>Teachers grade on their own. Pages update without a refresh.</p>
+              <img class="ab-shot" src="assets/shots/s-v31.jpg" alt="Overview page" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+          <li class="ab-ms ab-ms-key ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>28 Nov</time><span class="ab-ver">v3.2</span></div>
+              <h3>Live Classroom</h3>
+              <p>Time limits and a projector mode for the whole class.</p>
+              <img class="ab-shot" src="assets/shots/s-v32.jpg" alt="Live Classroom mode" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>29 Nov</time><span class="ab-ver">v3.3</span></div>
+              <h3>Check My Results</h3>
+              <p>A portal for students, and sharing between teachers.</p>
+              <img class="ab-shot" src="assets/shots/s-v33.jpg" alt="Student results portal" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+          <li class="ab-ms ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>29 Nov</time><span class="ab-ver">v3.4</span></div>
+              <h3>Open per section</h3>
+              <p>Each teacher opens a quiz for their own class.</p>
+            </div>
+          </li>
+          <li class="ab-ms ab-ms-now ab-rv">
+            <div class="ab-ms-card">
+              <div class="ab-ms-meta"><time>29 Nov</time><span class="ab-ver">v3.5</span><span class="ab-now">Now</span></div>
+              <h3>Every table, your way</h3>
+              <p>Columns you pick, saved to your account.</p>
+              <img class="ab-shot" src="assets/shots/s-v35.jpg" alt="Column picker" width="640" height="400" loading="lazy">
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============ CLOSING ============ -->
+    <section class="ab-close">
+      <div class="ab-wrap ab-close-inner ab-rv">
+        <img class="ab-close-mark" src="assets/img/ees_icon.svg" alt="" width="72" height="72">
+        <!-- EDIT: quote -->
+        <blockquote>“I turned paper quizzes into a classroom that grades itself.”</blockquote>
+        <span class="ab-sign">Ukesh Mainali</span>
+        <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i>@mainaliukesh.143783333</a>
+      </div>
     </section>
   </main>
 
@@ -57,6 +208,6 @@
     <span class="dot-sep" aria-hidden="true">·</span>
     <span>Created by <a href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i> @mainaliukesh.143783333</a></span>
   </footer>
-  <script type="module" src="js/controls.js"></script>
+  <script src="js/about.js" defer></script>
 </body>
 </html>
