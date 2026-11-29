@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quiz · EES</title>
+  <meta name="theme-color" content="#1A73E8">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="assets/site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/quiz.css">
+</head>
+<body class="quiz-page no-print">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
+    </div>
+  </header>
+  <main class="container quiz-container">
+    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading quiz…</span><div class="card skel-card"><span class="skel skel-title" style="width:40%"></span><span class="skel " style="width:70%"></span><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div></div></div></div>
+    <div id="notice" class="notice" hidden></div>
+
+    <!-- Error screen -->
+    <section id="errorCard" class="card center" hidden>
+      <h1>Something went wrong</h1>
+      <p id="errorText"></p>
+      <div class="stack-actions">
+        <button type="button" id="errorRetry" class="btn btn-primary">Try again</button>
+        <a href="index.html" class="btn">Back to start</a>
+      </div>
+    </section>
+
+    <!-- Intro / begin screen -->
+    <section id="introCard" class="card" hidden>
+      <h1 id="introTitle"></h1>
+      <dl class="details-list" id="introDetails"></dl>
+      <h2>Before you begin</h2>
+      <ul class="rules-list">
+        <li>Questions appear one at a time. Use <b>Next</b> and <b>Previous</b> to move between them.</li>
+        <li>You must answer <b>every question</b> before you can submit. You can change your answers until then.</li>
+        <li>Your answers are saved as you go, so a refresh will not lose them.</li>
+        <li>Stay on this page. If you switch to another tab or app, the question is hidden, and this is recorded and shown to your teacher.</li>
+        <li>The quiz opens in fullscreen when your device allows it.</li>
+        <li>Shortcut keys (F1 to F12, Esc, Tab, Alt, Ctrl shortcuts) are turned off until you submit. Typing in answer boxes works as normal.</li>
+      </ul>
+      <button type="button" id="beginBtn" class="btn btn-primary btn-block">Begin quiz</button>
+    </section>
+
+    <!-- Question screen -->
+    <section id="questionScreen" hidden>
+      <div class="quiz-top">
+        <div class="quiz-title" id="quizTitle"></div>
+        <div class="quiz-meta">
+          <span id="questionCounter"></span>
+          <span id="saveStatus" class="save-status"></span>
+        </div>
+        <div class="progress" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+
+      <div id="fullscreenBanner" class="notice notice-warning fs-banner" hidden>
+        <span>You left fullscreen mode.</span>
+        <button type="button" id="fullscreenBtn" class="btn btn-small">Return to fullscreen</button>
+      </div>
+
+      <article class="card question-card protected" id="questionCard">
+        <div class="question-head">
+          <span class="badge badge-info" id="questionType"></span>
+          <span class="badge" id="questionMarks"></span>
+        </div>
+        <div class="question-lesson small muted" id="questionLesson" hidden></div>
+        <h2 class="question-text" id="questionText"></h2>
+        <img id="questionImage" class="question-image" alt="" hidden>
+        <div id="answerArea" class="answer-area"></div>
+      </article>
+
+      <nav class="quiz-nav">
+        <button type="button" id="prevBtn" class="btn">← Previous</button>
+        <button type="button" id="nextBtn" class="btn btn-primary">Next →</button>
+        <button type="button" id="reviewBtn" class="btn btn-success">Review and submit</button>
+      </nav>
+
+      <details class="navigator">
+        <summary>Jump to a question</summary>
+        <div id="navigatorGrid" class="navigator-grid"></div>
+      </details>
+    </section>
+
+    <!-- Review screen -->
+    <section id="reviewScreen" class="card" hidden>
+      <h1>Review your answers</h1>
+      <p id="reviewSummary"></p>
+      <div id="reviewWarning" class="notice notice-warning" hidden></div>
+      <p class="small muted">Tap a question number to go back to it.</p>
+      <div id="reviewGrid" class="navigator-grid review-grid"></div>
+      <div class="stack-actions">
+        <button type="button" id="backToQuizBtn" class="btn">← Back to questions</button>
+        <button type="button" id="firstUnansweredBtn" class="btn btn-primary" hidden>Go to first unanswered question</button>
+        <button type="button" id="submitBtn" class="btn btn-success" disabled>Submit quiz</button>
+      </div>
+    </section>
+
+    <!-- Done screen -->
+    <section id="doneCard" class="card center" hidden>
+      <div class="done-icon" aria-hidden="true">✓</div>
+      <h1>Quiz submitted</h1>
+      <p id="doneText"></p>
+      <p class="muted">Your teacher will check your answers.</p>
+      <a href="index.html" class="btn btn-primary">Back to my quizzes</a>
+    </section>
+  </main>
+
+  <!-- Final confirmation -->
+  <div id="submitModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
+      <h2 id="submitTitle">Submit your quiz?</h2>
+      <p id="submitModalText"></p>
+      <div id="submitError" class="notice notice-error" hidden></div>
+      <div class="actions">
+        <button type="button" class="btn" id="submitCancel">Not yet</button>
+        <button type="button" class="btn btn-success" id="submitConfirm">Yes, submit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Left-the-quiz warning -->
+  <div id="leaveModal" class="modal-backdrop" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle">Please stay on the quiz</h2>
+      <p id="leaveText"></p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="leaveOk">Continue quiz</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Covers the question while the quiz window is not active -->
+  <div id="obscureCover" class="obscure-cover" hidden>
+    <div>
+      <b>Quiz hidden</b>
+      <p>Click or tap here to continue your quiz.</p>
+    </div>
+  </div>
+
+  <!-- Time left (timed quizzes only). Worked out from the server's start time, not from this device's clock. -->
+  <div id="quizTimer" class="quiz-timer" role="timer" aria-label="Time left" hidden>
+    <i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span class="quiz-timer-label">Time left</span><b id="quizTimerText">--:--</b>
+  </div>
+  <div id="timerAnnounce" class="sr-only" aria-live="assertive"></div>
+
+  <!-- The time limit is over -->
+  <div id="timeUpModal" class="modal-backdrop" hidden>
+    <div class="modal time-up-modal" role="alertdialog" aria-modal="true" aria-labelledby="timeUpTitle">
+      <div class="time-up-icon" aria-hidden="true"><i class="fa-solid fa-hourglass-end"></i></div>
+      <h2 id="timeUpTitle">Time is up</h2>
+      <p id="timeUpText">Submitting your answers…</p>
+      <div class="actions"><button type="button" class="btn btn-primary" id="timeUpRetry" hidden>Try again now</button></div>
+    </div>
+  </div>
+
+  <div id="offlineBanner" class="offline-banner" hidden>You are offline. Keep going: your answers are saved on this device.</div>
+
+  <script type="module" src="js/quiz.js"></script>
+</body>
+</html>
