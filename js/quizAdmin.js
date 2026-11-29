@@ -175,12 +175,16 @@ export class QuizAdmin {
               <th class="col-check"><input type="checkbox" data-q="select-all" aria-label="Select all quizzes shown"></th>
               <th data-sort="title">Quiz</th>
               <th data-sort="grade">Grade</th>
+              <th>Sections</th>
+              <th data-sort="status">Status</th>
+              <th>Open in</th>
               <th data-sort="category">Tab</th>
               <th data-sort="owner">Created by</th>
               <th data-sort="questions" class="num">Questions</th>
               <th data-sort="marks" class="num">Marks</th>
+              <th>Time</th>
               <th data-sort="attempts" class="num" title="Student attempts${isAdmin() ? "" : " in your classes"}">Attempts</th>
-              <th data-sort="status">Status</th>
+              <th>Access</th>
               <th data-sort="created">Created</th>
               <th class="actions-col">Actions</th>
             </tr></thead>
@@ -623,7 +627,7 @@ export class QuizAdmin {
         : !anyHere ? (this.tab === ALL ? "No quizzes yet." : "No quizzes in this tab yet.")
           : "No quizzes match these filters.";
     }
-    this.$("list").innerHTML = shown.length ? shown.map((q) => this.quizRow(q)).join("") : `<tr><td colspan="11" class="empty">${escapeHtml(empty)}</td></tr>`;
+    this.$("list").innerHTML = shown.length ? shown.map((q) => this.quizRow(q)).join("") : `<tr><td colspan="14" class="empty">${escapeHtml(empty)}</td></tr>`;
     this.loadAttemptCounts(shown);
     this.$("pager").innerHTML = pagerHtml({ page: this.qpage, size: this.qsize, total: list.length, label: "quizzes", sizeKey: "quizzes" });
     const all = this.$("select-all");
@@ -851,8 +855,11 @@ export class QuizAdmin {
     const os = openState(q, teacher.settings);
     const secList = (l) => l.map((x) => escapeHtml(x)).join(", ");
     const status = q.archived ? '<span class="badge badge-muted">Archived</span>'
-      : (os.openForMe ? `<span class="badge badge-success" title="Open for ${q.grade ? `Grade ${escapeHtml(q.grade)}, Section ` : ""}${secList(os.open)}">Open</span>` : '<span class="badge">Closed</span>')
-        + (q.grade && (isAdmin() ? os.open.length && Array.isArray(q.openSections) : os.others.length) ? `<div class="small muted open-secs">${isAdmin() ? `Sections ${secList(os.open)}` : `Open in ${secList(os.others)}`}</div>` : "");
+      : (os.openForMe ? '<span class="badge badge-success">Open</span>' : '<span class="badge">Closed</span>');
+    const openIn = !q.archived && q.grade && os.open.length
+      ? os.open.map((x) => `<span class="${isAdmin() || os.mine.includes(x) ? "" : "muted"}" title="${isAdmin() || os.mine.includes(x) ? "" : "Opened by another teacher"}">${escapeHtml(x)}</span>`).join(", ")
+      : '<span class="muted">—</span>';
+    const timeCell = quizDuration(q) ? escapeHtml(durationLabel(quizDuration(q))) : '<span class="muted">—</span>';
     const cat = categoryOf(q, teacher.categories);
     const created = q.createdAt || q.importedAt;
     const sel = this.selected.has(q.id);
@@ -872,16 +879,20 @@ export class QuizAdmin {
       <tr class="${sel ? "selected" : ""}">
         <td class="col-check"><input type="checkbox" data-select="${id}"${sel ? " checked" : ""} aria-label="Select ${escapeHtml(q.title)}"></td>
         <td>
-          <div class="quiz-title">${escapeHtml(q.title)}${q.merged ? ` ${kind}` : ""}${nShared && (isAdmin() || a.full) ? ` <span class="badge badge-info share-badge" title="${escapeHtml(sharedSummary(q))}"><i class="fa-solid fa-user-group" aria-hidden="true"></i>${nShared}</span>` : ""}${access && access !== "Owner" ? ` <span class="badge badge-muted access-badge" title="Your access">${escapeHtml(access)}</span>` : ""}</div>
-          <div class="small muted quiz-sub">${durationBadge(q)} <code>${id}</code>${q.merged ? ` · ${lessons.map((l) => escapeHtml(l.title)).join(" · ")}` : ""}</div>
+          <div class="quiz-title" title="ID: ${id}">${escapeHtml(q.title)}</div>
+          ${q.merged ? `<div class="small muted quiz-sub" title="${escapeHtml(lessons.map((l) => l.title).join(", "))}">${lessons.length} lessons merged</div>` : ""}
         </td>
-        <td class="nowrap">${gradeLabel(q.grade)}<div class="small muted">${sectionsLabel(q)}</div></td>
+        <td class="nowrap">${q.grade ? escapeHtml(q.grade) : '<span class="muted">Any</span>'}</td>
+        <td class="nowrap">${escapeHtml(sectionsText(teacher.settings, q.grade, q.sections, { emptyText: "All" }).replace(/^All sections$/, "All"))}</td>
+        <td class="nowrap">${status}</td>
+        <td class="nowrap">${openIn}</td>
         <td class="nowrap">${cat ? escapeHtml(categoryName(cat, teacher.categories)) : '<span class="muted">—</span>'}</td>
         <td class="small owner-cell">${escapeHtml(creator)}${owner !== creator ? `<div class="muted">Owner: ${escapeHtml(owner)}</div>` : ""}</td>
         <td class="num">${q.questionCount ?? "—"}</td>
         <td class="num">${q.totalMarks ?? "—"}</td>
+        <td class="nowrap">${timeCell}</td>
         <td class="num" data-attempts="${id}">${this.attemptCounts.has(q.id) ? this.attemptCounts.get(q.id) : '<span class="muted">…</span>'}</td>
-        <td>${status}</td>
+        <td class="nowrap">${nShared && (isAdmin() || a.full) ? `<span class="share-count" title="${escapeHtml(sharedSummary(q))}"><i class="fa-solid fa-user-group" aria-hidden="true"></i>${nShared}</span>` : access && access !== "Owner" ? escapeHtml(access) : '<span class="muted">—</span>'}</td>
         <td class="small nowrap" title="${created ? escapeHtml(formatDateTime(created)) : ""}${q.updatedAt ? ` · Last changed ${escapeHtml(formatDateTime(q.updatedAt))}${q.updatedByName ? ` by ${escapeHtml(q.updatedByName)}` : ""}` : ""}">${created ? escapeHtml(formatDate(created)) : "—"}</td>
         <td class="actions-cell">
           ${q.archived || !a.publish || (!os.openForMe && !canOpen(q)) ? "" : `<button type="button" class="btn btn-small" data-act="toggle" data-id="${id}">${os.openForMe ? "Close" : "Open"}</button>`}

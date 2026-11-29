@@ -339,6 +339,48 @@ if (typeof document !== "undefined") {
     closeOpen();
   });
   window.addEventListener("resize", closeOpen);
+  // Menus inside tables and other scrolling boxes float above the page, so the
+  // box cannot clip them. They open downwards, or upwards when there is no room.
+  const floatParent = (d) => d.closest(".table-wrap, table, .sr-actions, .modal-body, [data-float-menus]");
+  const placeMenu = (d) => {
+    const list = d.querySelector(":scope > .menu-list");
+    const sum = d.querySelector(":scope > summary");
+    if (!list || !sum) return;
+    const r = sum.getBoundingClientRect();
+    if (!r.width && !r.height) { d.open = false; return; }
+    const gap = 6, pad = 8;
+    Object.assign(list.style, { position: "fixed", top: "0px", left: "0px", right: "auto", bottom: "auto", maxHeight: "", overflowY: "" });
+    const below = innerHeight - r.bottom - gap - pad;
+    const above = r.top - gap - pad;
+    const h = list.offsetHeight;
+    const up = h > below && above > below;
+    const room = up ? above : below;
+    if (h > room) Object.assign(list.style, { maxHeight: `${Math.max(120, room)}px`, overflowY: "auto" });
+    const lh = list.offsetHeight, lw = list.offsetWidth;
+    const left = Math.min(Math.max(pad, r.right - lw), innerWidth - lw - pad);
+    list.style.left = `${Math.round(left)}px`;
+    list.style.top = `${Math.round(up ? r.top - gap - lh : r.bottom + gap)}px`;
+    list.classList.add("menu-floating");
+  };
+  const unplace = (d) => {
+    const list = d.querySelector(":scope > .menu-list");
+    if (!list || !list.classList.contains("menu-floating")) return;
+    list.classList.remove("menu-floating");
+    ["position", "top", "left", "right", "bottom", "maxHeight", "overflowY"].forEach((k) => { list.style[k] = ""; });
+  };
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("menu")) return;
+    if (d.open && floatParent(d)) placeMenu(d); else unplace(d);
+  }, true);
+  const replaceOpen = () => document.querySelectorAll("details.menu[open]").forEach((d) => { if (d.querySelector(":scope > .menu-list.menu-floating")) placeMenu(d); });
+  window.addEventListener("resize", replaceOpen);
+  document.addEventListener("scroll", (e) => {
+    // Scrolling the list itself keeps it; scrolling the page or a table moves it with its button.
+    if (e.target instanceof Element && e.target.closest?.(".menu-list")) return;
+    replaceOpen();
+  }, true);
+
   // Dropdown menus (details.menu) close when clicking elsewhere or pressing Escape.
   document.addEventListener("click", (e) => {
     document.querySelectorAll("details.menu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; });

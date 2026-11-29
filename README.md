@@ -15,6 +15,8 @@ frameworks. Firebase is loaded from Google's CDN (SDK version 12.19.0, set in
 **Version 3.3** (November 2026): shared tabs and quizzes with permissions, teacher workspaces, bulk quiz actions, the student **Check My Results** portal, and a fix for restoring backups. See [section 14](#14-version-33-sharing-student-results-portal-bulk-quiz-actions-restore-fix).
 
 **Version 3.4** (November 2026): quizzes open per section, teachers can share in bulk, less text on screen, and resizable table columns. See [section 15](#15-version-34-opening-per-section-bulk-share-for-teachers-resizable-columns).
+
+**Version 3.5** (November 2026): a column picker on every table (saved to each account), floating ⋯ menus, and a tidier Quizzes table. See [section 16](#16-version-35-column-picker-floating-menus-tidier-quizzes-table).
 **Version 3.2** (November 2026): time limits, Live Classroom Mode, new student record. See [section 13](#13-version-32-time-limits-live-classroom-mode-new-student-record).
 **Version 3.1** (November 2026): teachers grade and open answer sheets themselves, a new Overview page, help search, and live updates. See [section 12](#12-version-31-teacher-grading-new-overview-help-search-live-updates).
 **Version 3.0** (November 2026) adds the Admin and teacher roles.
@@ -898,3 +900,28 @@ The "Assignment Completion Tracking" document mentioned in the request was not p
 
 - **105 security-rule tests** (83 from 3.3, updated, plus new ones): a teacher opens and closes only their own sections, a shared teacher cannot open other sections, the owner may close any section, `active` must match the open sections, an old-style "active only" change is refused, attempts from a section the quiz is not open for are refused, and older quizzes still work.
 - **54 browser checks**: the 3.3 checks again, plus per-section opening (owner and shared teacher, which students see the quiz, the Admin's view, closing an older quiz), teacher bulk share with a skipped quiz, and resizable columns (dragging widens a column without sorting, widths survive a reload, double-click resets, clicking a header still sorts, other tables have handles).
+
+## 16. Version 3.5: column picker, floating menus, tidier Quizzes table
+
+### What changed
+
+- **Choose the columns of every table.** A **Columns** button sits above each table (Results, Student record, Quizzes and the others). It starts collapsed with every column shown. Press it to see one pill per column and tap pills to hide or show columns. **Show all** brings them back, and the last visible column cannot be hidden.
+- **Saved to the account, not the device.** Hidden columns and column widths are saved for each staff member in `userPrefs/{uid}`, so a teacher sees the same layout on any computer. A copy is kept on the device so tables look right straight away. Widths saved on a device with 3.4 are moved to the account at the first sign-in.
+- **⋯ menus are no longer cut off.** Row menus inside tables now float above the page. They open downwards, or upwards near the bottom of the screen, and follow their button when the page or table scrolls.
+- **Tidier Quizzes table.** Each cell now holds one thing:
+  - **Quiz**: the title only (the quiz ID shows when you point at it, and search still finds it); merged quizzes add a quiet "N lessons merged" line;
+  - **Grade** and **Sections** are separate columns;
+  - **Status** is just *Open* / *Closed* / *Archived*, and **Open in** lists the open sections (sections opened by another teacher are greyed);
+  - the time limit is in **Time**, and sharing (number of teachers, or your access to a shared quiz) is in **Access**.
+  Any of these can be hidden with **Columns**.
+- The "More columns" label next to the table scroll buttons is gone.
+
+### Upgrade steps (from 3.4; nothing is deleted)
+
+1. **Publish the new security rules** (`firestore.rules`): they add `userPrefs`. Until you do, column choices are only kept on the device.
+2. Upload the website files to GitHub (Netlify publishes them).
+
+### Testing done for version 3.5
+
+- **113 security-rule tests** (105 from 3.4 plus 8 for `userPrefs`: own layout read and saved by teachers and the Admin, nobody reads or writes another person's layout, extra fields and students refused).
+- **74 browser checks** (the 54 from 3.4 plus 20 new): the picker starts collapsed on Quizzes, Results and Student record; hiding a column hides its header and cells; choices are saved to the account and appear on a second "device" (fresh browser); **Show all**; the last column cannot be hidden; the ⋯ menus on Results, Quizzes and the student list float fully visible, including the last row near the bottom of the screen; widths still survive a reload.
