@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/about.css">
 </head>
 <body class="ab-page">
+  <div class="ab-cursor" aria-hidden="true"><span class="ab-cursor-ring"><b class="ab-cursor-label"></b></span><span class="ab-cursor-dot"></span></div>
   <header class="site-header">
     <div class="inner">
       <a class="brand" href="index.html"><img class="brand-logo" src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
@@ -28,6 +29,7 @@
   <main class="ab">
     <!-- ============ HERO ============ -->
     <section class="ab-hero">
+      <canvas class="ab-field" aria-hidden="true"></canvas>
       <div class="ab-wrap ab-hero-grid">
         <div class="ab-hero-text">
           <span class="ab-eyebrow ab-in">The mind behind EES</span>
@@ -38,27 +40,40 @@
           <!-- EDIT: one-line motto -->
           <p class="ab-tagline ab-in" style="--d:.24s">Be real. Do one step better every day.</p>
           <div class="ab-cta ab-in" style="--d:.32s">
-            <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i>Say hello</a>
-            <a class="ab-btn ab-btn-ghost" href="#journey"><i class="fa-solid fa-route" aria-hidden="true"></i>See the journey</a>
+            <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer" data-cursor="Hi!" data-magnet><i class="fa-brands fa-instagram" aria-hidden="true"></i>Say hello</a>
+            <a class="ab-btn ab-btn-ghost" href="#journey" data-cursor="Go" data-magnet><i class="fa-solid fa-route" aria-hidden="true"></i>See the journey</a>
           </div>
         </div>
 
-        <div class="ab-portrait ab-in" style="--d:.1s">
+        <div class="ab-portrait ab-in" style="--d:.1s" data-cursor="X-ray">
           <svg class="ab-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96"/></svg>
           <div class="ab-blob" aria-hidden="true"></div>
           <div class="ab-cut">
             <picture>
               <source srcset="assets/img/creator.webp" type="image/webp">
-              <img src="assets/img/creator.webp" alt="Portrait of Ukesh Mainali, creator of EES" width="900" height="875">
+              <img class="ab-photo" src="assets/img/creator.webp" alt="Portrait of Ukesh Mainali, creator of EES" width="900" height="875">
             </picture>
+            <div class="ab-xray" aria-hidden="true"><img class="ab-photo" src="assets/img/creator-sketch.webp" alt="" width="900" height="875"></div>
           </div>
           <span class="ab-chip ab-chip-a"><i class="fa-solid fa-code-branch" aria-hidden="true"></i>v3.5</span>
           <span class="ab-chip ab-chip-b"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>215 checks passing</span>
+          <svg class="ab-badge" viewBox="0 0 120 120" aria-hidden="true">
+            <defs><path id="abCirc" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs>
+            <circle cx="60" cy="60" r="58" class="ab-badge-bg"/>
+            <text><textPath href="#abCirc" textLength="286" lengthAdjust="spacing">EXAM EVALUATION SYSTEM • MADE WITH CURIOSITY •</textPath></text>
+            <image href="assets/img/ees_icon.svg" x="38" y="38" width="44" height="44"/>
+          </svg>
           <span class="ab-chip ab-chip-c"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Built in 8 days</span>
         </div>
       </div>
       <a class="ab-scroll" href="#numbers" aria-label="Scroll down"><span></span></a>
     </section>
+
+    <!-- ============ RIBBONS ============ -->
+    <div class="ab-ribbons" aria-hidden="true">
+      <div class="ab-ribbon ab-ribbon-back"><div class="ab-track"><span>Be real ✦ One step better ✦ Every day ✦ Be real ✦ One step better ✦ Every day ✦ </span><span>Be real ✦ One step better ✦ Every day ✦ Be real ✦ One step better ✦ Every day ✦ </span></div></div>
+      <div class="ab-ribbon ab-ribbon-front"><div class="ab-track"><span>Quizzes ✓ Grading ✓ Live Classroom ✓ Time limits ✓ Analysis ✓ Student portal ✓ Sharing ✓ Reports ✓ </span><span>Quizzes ✓ Grading ✓ Live Classroom ✓ Time limits ✓ Analysis ✓ Student portal ✓ Sharing ✓ Reports ✓ </span></div></div>
+    </div>
 
     <!-- ============ BY THE NUMBERS ============ -->
     <section class="ab-numbers" id="numbers">
@@ -74,7 +89,7 @@
     <!-- ============ STORY ============ -->
     <section class="ab-story">
       <div class="ab-wrap">
-        <h2 class="ab-h2 ab-rv">From paper to platform</h2>
+        <h2 class="ab-h2 ab-rv"><span class="ab-wipe">From paper to platform</span></h2>
         <div class="ab-story-grid">
           <!-- EDIT: story text -->
           <article class="ab-step ab-rv">
@@ -99,7 +114,7 @@
     <!-- ============ JOURNEY ============ -->
     <section class="ab-journey" id="journey">
       <div class="ab-wrap">
-        <h2 class="ab-h2 ab-rv">One week, eleven releases</h2>
+        <h2 class="ab-h2 ab-rv"><span class="ab-wipe">One week, eleven releases</span></h2>
         <ol class="ab-tl">
           <li class="ab-tl-line" aria-hidden="true"><span class="ab-tl-fill"></span></li>
 
@@ -122,7 +137,7 @@
               <div class="ab-ms-meta"><time>23 Nov</time><span class="ab-ver">Design</span></div>
               <h3>A professional look</h3>
               <p>Custom controls, a sidebar and one-click PDF reports.</p>
-              <img class="ab-shot" src="assets/shots/s-v1.jpg" alt="Results page" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-v1.jpg" alt="Results page" width="640" height="400" loading="lazy">
             </div>
           </li>
           <li class="ab-ms ab-rv">
@@ -130,7 +145,7 @@
               <div class="ab-ms-meta"><time>25 Nov</time><span class="ab-ver">Phase 3</span></div>
               <h3>Tabs, paging, class sizes</h3>
               <p>Hundreds of records, still instant.</p>
-              <img class="ab-shot" src="assets/shots/s-p3.jpg" alt="Quizzes page with tabs" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-p3.jpg" alt="Quizzes page with tabs" width="640" height="400" loading="lazy">
             </div>
           </li>
           <li class="ab-ms ab-ms-key ab-rv">
@@ -153,7 +168,7 @@
               <div class="ab-ms-meta"><time>27 Nov</time><span class="ab-ver">v3.1</span></div>
               <h3>Live, everywhere</h3>
               <p>Teachers grade on their own. Pages update without a refresh.</p>
-              <img class="ab-shot" src="assets/shots/s-v31.jpg" alt="Overview page" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-v31.jpg" alt="Overview page" width="640" height="400" loading="lazy">
             </div>
           </li>
           <li class="ab-ms ab-ms-key ab-rv">
@@ -161,7 +176,7 @@
               <div class="ab-ms-meta"><time>28 Nov</time><span class="ab-ver">v3.2</span></div>
               <h3>Live Classroom</h3>
               <p>Time limits and a projector mode for the whole class.</p>
-              <img class="ab-shot" src="assets/shots/s-v32.jpg" alt="Live Classroom mode" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-v32.jpg" alt="Live Classroom mode" width="640" height="400" loading="lazy">
             </div>
           </li>
           <li class="ab-ms ab-rv">
@@ -169,7 +184,7 @@
               <div class="ab-ms-meta"><time>29 Nov</time><span class="ab-ver">v3.3</span></div>
               <h3>Check My Results</h3>
               <p>A portal for students, and sharing between teachers.</p>
-              <img class="ab-shot" src="assets/shots/s-v33.jpg" alt="Student results portal" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-v33.jpg" alt="Student results portal" width="640" height="400" loading="lazy">
             </div>
           </li>
           <li class="ab-ms ab-rv">
@@ -184,7 +199,7 @@
               <div class="ab-ms-meta"><time>29 Nov</time><span class="ab-ver">v3.5</span><span class="ab-now">Now</span></div>
               <h3>Every table, your way</h3>
               <p>Columns you pick, saved to your account.</p>
-              <img class="ab-shot" src="assets/shots/s-v35.jpg" alt="Column picker" width="640" height="400" loading="lazy">
+              <img class="ab-shot" data-cursor="Look" src="assets/shots/s-v35.jpg" alt="Column picker" width="640" height="400" loading="lazy">
             </div>
           </li>
         </ol>
@@ -198,7 +213,7 @@
         <!-- EDIT: quote -->
         <blockquote>“I turned paper quizzes into a classroom that grades itself.”</blockquote>
         <span class="ab-sign">Ukesh Mainali</span>
-        <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i>@mainaliukesh.143783333</a>
+        <a class="ab-btn ab-btn-primary" href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer" data-cursor="Follow" data-magnet><i class="fa-brands fa-instagram" aria-hidden="true"></i>@mainaliukesh.143783333</a>
       </div>
     </section>
   </main>
