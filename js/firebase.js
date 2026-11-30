@@ -52,6 +52,10 @@ export const db = makeDb();
 
 /** Deletes the staff page's local copy (on sign out). The page must reload afterwards. */
 export async function clearLocalData() {
+  // The student list kept by students.js (v3.6).
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith("ees.students.")).forEach((k) => localStorage.removeItem(k));
+  } catch { /* storage blocked */ }
   if (!staffPage) return;
   try {
     await terminate(db);

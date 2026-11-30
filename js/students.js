@@ -10,7 +10,8 @@
 // is kept as history, and every page shows the CURRENT name from here.
 
 import {
-  db, doc, getDoc, getDocs, collection, query, where, writeBatch, serverTimestamp, auth, onSnapshot
+  db, doc, getDoc, getDocs, collection, query, where, writeBatch, serverTimestamp, auth, onSnapshot,
+  getCountFromServer, Timestamp
 } from "./firebase.js";
 import { isAdmin, classPairs, session } from "./roles.js";
 
@@ -35,40 +36,160 @@ export async function loadStudents() {
   const snaps = pairs === null
     ? [await getDocs(collection(db, "students"))]
     : await Promise.all(pairs.map((p) => getDocs(query(collection(db, "students"), where("grade", "==", p.grade), where("section", "==", p.section)))));
-  snaps.forEach((snap) => snap.docs.forEach((d) => put({ id: d.id, ...d.data() })));
+  snaps.forEach((snap) => snap.docs.forEach((d) => put(fromDoc(d))));
   directory.loaded = true;
+  saveCacheSoon(0);
+}
+
+// ------------------------------------------------- copy kept on this computer
+//
+// v3.6: the student list is kept in this browser (localStorage, per staff
+// account), so opening the dashboard does not read every student again.
+// When the page opens it reads only what changed since last time:
+//   - students created or edited since then (createdAt / updatedAt after the
+//     last change seen), and
+//   - one count per scope: if the number of students differs from the copy
+//     (someone was deleted or moved away), that scope is read again in full.
+// While the page is open, listeners on the same "changed since" queries
+// bring new changes (one read each). Signing out deletes the copy.
+// Teachers need two composite indexes (firestore.indexes.json); without them
+// their classes are read in full as before.
+
+const CACHE_VERSION = 1;
+const cacheKey = () => `ees.students.${auth.currentUser?.uid || "?"}`;
+const ms = (t) => (t?.toMillis ? t.toMillis() : typeof t === "number" ? t : t instanceof Date ? t.getTime() : 0);
+let watermark = 0; // newest createdAt/updatedAt seen (server time, ms)
+
+/** A student document as kept in memory (timestamps as milliseconds, so the copy can be saved). */
+function fromDoc(d) {
+  const data = d.data();
+  const out = { id: d.id };
+  Object.entries(data).forEach(([k, v]) => { out[k] = v instanceof Timestamp ? v.toMillis() : v; });
+  watermark = Math.max(watermark, ms(data.createdAt), ms(data.updatedAt));
+  return out;
+}
+
+let saveTimer = null;
+function saveCacheSoon(wait = 2000) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(cacheKey(), JSON.stringify({ v: CACHE_VERSION, scope: scopeKey(), at: watermark, students: [...directory.byId.values()] }));
+    } catch (err) { console.info("Student list not kept on this computer", err?.name || err); }
+  }, wait);
+}
+
+function readCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(cacheKey()) || "null");
+    if (!c || c.v !== CACHE_VERSION || c.scope !== scopeKey() || !Array.isArray(c.students)) return null;
+    return c;
+  } catch { return null; }
+}
+
+/** Which classes the copy covers (a teacher's classes can change). */
+function scopeKey() {
+  const pairs = classPairs({});
+  return pairs === null ? "all" : pairs.map((p) => `${p.grade}|${p.section}`).sort().join(",");
+}
+
+const inPair = (s, p) => !p || (String(s.grade) === String(p.grade) && String(s.section) === String(p.section));
+const pairFilters = (p) => (p ? [where("grade", "==", p.grade), where("section", "==", p.section)] : []);
+
+/** Reads one scope (null = everything) in full, replacing it in the directory. */
+async function reloadScope(p) {
+  const snap = await getDocs(query(collection(db, "students"), ...pairFilters(p)));
+  [...directory.byId.values()].filter((s) => inPair(s, p)).forEach((s) => removeLocal(s));
+  snap.docs.forEach((d) => put(fromDoc(d)));
+}
+
+function removeLocal(s) {
+  directory.byId.delete(s.id);
+  const key = studentKey(s.grade, s.section, s.rollNo);
+  if (directory.byKey.get(key)?.id === s.id) directory.byKey.delete(key);
+}
+
+function applyChange(d, type) {
+  const old = directory.byId.get(d.id);
+  if (old) removeLocal(old);
+  if (type !== "removed") put(fromDoc(d));
 }
 
 /**
- * Same as loadStudents, but keeps listening: a student who registers, or a
- * name the Admin corrects, shows without reloading. Resolves after the first
- * snapshot of every query; onChange() runs for each later change.
+ * Brings the directory up to date and keeps it so. Resolves after the first
+ * sync; onChange() runs for each later change.
  */
-export function watchStudents(onChange = () => {}) {
+export async function watchStudents(onChange = () => {}) {
   const pairs = classPairs({});
-  const queries = pairs === null
-    ? [collection(db, "students")]
-    : pairs.map((p) => query(collection(db, "students"), where("grade", "==", p.grade), where("section", "==", p.section)));
-  const parts = queries.map(() => new Map());
-  const rebuild = () => {
-    directory.byId.clear();
-    directory.byKey.clear();
-    parts.forEach((m) => m.forEach((s) => put(s)));
-    directory.loaded = true;
-  };
-  if (!queries.length) { rebuild(); return Promise.resolve(); }
-  return new Promise((resolve, reject) => {
-    let waiting = queries.length;
-    queries.forEach((q, i) => {
-      let first = true;
-      onSnapshot(q, (snap) => {
-        parts[i] = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
-        rebuild();
-        if (first) { first = false; if (--waiting === 0) resolve(); return; }
-        onChange();
-      }, (err) => { if (first) { first = false; reject(err); } else console.warn("Live students stopped", err); });
+  const scopes = pairs === null ? [null] : pairs;
+  if (!scopes.length) { directory.loaded = true; return; }
+  const cache = readCache();
+  let since = 0;
+  if (cache) {
+    cache.students.forEach((st) => put(st));
+    watermark = cache.at || 0;
+    // A few minutes back: server timestamps of writes still in flight can be a little older.
+    since = Math.max(0, watermark - 5 * 60000);
+  }
+  directory.loaded = true;
+  const after = Timestamp.fromMillis(since);
+  const whole = new Set();
+  for (const p of scopes) {
+    if (!cache) { await reloadScope(p); continue; }
+    try {
+      // Created or edited since last time, then a count to notice deletions.
+      const [created, edited] = await Promise.all(["createdAt", "updatedAt"].map((f) =>
+        getDocs(query(collection(db, "students"), ...pairFilters(p), where(f, ">", after)))));
+      [...created.docs, ...edited.docs].forEach((d) => applyChange(d, "modified"));
+      const n = (await getCountFromServer(query(collection(db, "students"), ...pairFilters(p)))).data().count;
+      const have = [...directory.byId.values()].filter((st) => inPair(st, p)).length;
+      if (n !== have) await reloadScope(p);
+    } catch (err) {
+      if (err?.code !== "failed-precondition") throw err;
+      console.info("Student list: index missing, this class is read in full.", err.message);
+      whole.add(p);
+    }
+  }
+  // Keep listening from now on (a few minutes back, see above).
+  const from = Timestamp.fromMillis(Math.max(0, watermark - 5 * 60000));
+  scopes.forEach((p) => (whole.has(p) ? watchWhole(p, onChange) : watchChanges(p, from, onChange)));
+  saveCacheSoon(0);
+}
+
+/** Live: students created or edited after `after` (one read per change). */
+function watchChanges(p, after, onChange) {
+  ["createdAt", "updatedAt"].forEach((f) => {
+    let first = true;
+    onSnapshot(query(collection(db, "students"), ...pairFilters(p), where(f, ">", after)), (snap) => {
+      const changes = snap.docChanges();
+      changes.forEach((ch) => {
+        // Leaving this class's query means moved away; in the "everything" query it means nothing.
+        if (ch.type === "removed" && !p) return;
+        applyChange(ch.doc, ch.type);
+      });
+      if (first) { first = false; return; }
+      if (changes.length) { saveCacheSoon(); onChange(); }
+    }, (err) => {
+      if (err?.code === "failed-precondition") { watchWhole(p, onChange); return; }
+      console.warn("Live students stopped", err);
     });
   });
+}
+
+/** Without the index: the whole class, as before v3.6. */
+const wholeWatched = new Set();
+function watchWhole(p, onChange) {
+  const k = p ? `${p.grade}|${p.section}` : "all";
+  if (wholeWatched.has(k)) return;
+  wholeWatched.add(k);
+  let first = true;
+  onSnapshot(query(collection(db, "students"), ...pairFilters(p)), (snap) => {
+    [...directory.byId.values()].filter((s) => inPair(s, p)).forEach((s) => removeLocal(s));
+    snap.docs.forEach((d) => put(fromDoc(d)));
+    if (first) { first = false; return; }
+    saveCacheSoon();
+    onChange();
+  }, (err) => console.warn("Live students stopped", err));
 }
 
 /** The registered student an attempt belongs to (by id, else by grade/section/roll), or null. */
@@ -179,8 +300,9 @@ export async function createStudent({ name, grade, section, rollNo }) {
   batch.set(ref, data);
   batch.set(doc(db, "studentIndex", key), { studentId: ref.id, name, grade, section, rollNo });
   await batch.commit();
-  const s = { id: ref.id, ...data };
+  const s = { id: ref.id, ...data, createdAt: Date.now(), updatedAt: Date.now() };
   put(s);
+  saveCacheSoon();
   return s;
 }
 
@@ -205,8 +327,9 @@ export async function updateStudent(student, { name, grade, section, rollNo }) {
   batch.set(doc(db, "studentIndex", newKey), { studentId: student.id, name, grade, section, rollNo });
   await batch.commit();
   directory.byKey.delete(oldKey);
-  const s = { ...student, ...changes, updatedAt: new Date() };
+  const s = { ...student, ...changes, updatedAt: Date.now() };
   put(s);
+  saveCacheSoon();
   return s;
 }
 
@@ -221,6 +344,7 @@ export async function deleteStudent(student) {
   await batch.commit();
   directory.byId.delete(student.id);
   if (directory.byKey.get(key)?.id === student.id) directory.byKey.delete(key);
+  saveCacheSoon();
 }
 
 const ROLL_RE = /^[1-9][0-9]{0,5}$/;
@@ -286,7 +410,7 @@ export async function repairStudentLinks(onProgress = () => {}, { only = null } 
       { type: "set", ref, data },
       { type: "set", ref: doc(db, "studentIndex", key), data: { studentId: ref.id, name, grade: g.grade, section: g.section, rollNo: g.rollNo } }
     ] });
-    const s = { id: ref.id, ...data };
+    const s = { id: ref.id, ...data, createdAt: Date.now() };
     put(s);
     return s;
   };

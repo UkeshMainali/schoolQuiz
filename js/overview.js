@@ -16,13 +16,13 @@
 // class, checked again every 90 seconds while the Overview is on screen.
 
 import { db, collection, query, where, getCountFromServer, getDocs, orderBy, limit } from "./firebase.js";
-import { splitScope } from "./records.js";
+import { splitScope, attemptIdParts } from "./records.js";
 import { session, isAdmin, classesLabel, ownsQuiz, myGrades, mySections, sectionsText } from "./roles.js";
 import { teacher, appNotice, onTeacherChange } from "./teacherState.js";
 import { requestsState, pendingCount } from "./requests.js";
 import { allStudents, nameFor } from "./students.js";
 import { ownerLabel } from "./quizAdmin.js";
-import { escapeHtml, formatDateTime, friendlyError, toDate, skeleton, pluralize } from "./utilities.js";
+import { escapeHtml, formatDateTime, friendlyError, toDate, skeleton, pluralize, quizOpenFor } from "./utilities.js";
 
 const count = async (q) => (await getCountFromServer(q)).data().count;
 const LIVE_MIN_GAP = 60000;
@@ -93,17 +93,56 @@ export class OverviewView {
     }
   }
 
-  /** Records changed (a student submitted, someone graded): refresh quietly, at most every 20 s. */
-  liveUpdate() {
+  /**
+   * Records changed (a student submitted, someone graded): refresh quietly, at
+   * most once a minute, re-counting only the classes that changed.
+   */
+  liveUpdate(ids) {
     this.loadedAt = 0;
     if (!this.shown || !this.data) return;
+    this.liveClasses = this.liveClasses || new Set();
+    [...(ids || [])].forEach((id) => {
+      const p = attemptIdParts(id);
+      if (!p) this.liveAll = true; else this.liveClasses.add(`${p.grade}|${p.section}`);
+    });
+    if (!ids) this.liveAll = true;
     const wait = LIVE_MIN_GAP - (Date.now() - (this.liveAt || 0));
     clearTimeout(this.liveTimer);
     this.liveTimer = setTimeout(() => {
       if (this.el.hidden) return;
       this.liveAt = Date.now();
-      this.load({ quiet: true });
+      const keys = this.liveClasses;
+      const all = this.liveAll;
+      this.liveClasses = new Set();
+      this.liveAll = false;
+      if (all) this.load({ quiet: true }); else this.refreshClasses(keys);
     }, Math.max(0, wait));
+  }
+
+  /** Re-counts some classes (plus the school figures and recent submissions). */
+  async refreshClasses(keys) {
+    try {
+      const todo = this.data.classes.filter((c) => keys.has(`${c.grade}|${c.section}`));
+      const [stats, fresh, recent] = await Promise.all([
+        isAdmin() ? this.adminStats() : Promise.resolve(null),
+        Promise.all(todo.map((c) => this.countClass(c))),
+        this.recentAttempts().catch(() => this.data.recent)
+      ]);
+      fresh.forEach((f) => Object.assign(this.data.classes.find((c) => c.grade === f.grade && c.section === f.section), f));
+      const sum = (k) => this.data.classes.reduce((n, c) => n + c[k], 0);
+      this.data.stats = stats || { ...this.data.stats, completed: sum("submitted"), graded: sum("graded") };
+      this.data.recent = recent;
+      this.loadedAt = Date.now();
+      this.renderAttention(); this.renderKpis(); this.renderClasses(); this.renderRecent();
+    } catch (err) {
+      console.warn("Overview not updated", err);
+    }
+  }
+
+  /** True when a quiz is open for this class now (only then can students be taking one). */
+  hasOpenQuiz(c) {
+    for (const q of teacher.quizzes.values()) if (quizOpenFor(q, c.grade, c.section)) return true;
+    return false;
   }
 
   /** "Taking a quiz now": one count query per class, only while the Overview is on screen. */
@@ -111,10 +150,16 @@ export class OverviewView {
     if (!this.data || this.el.hidden || document.hidden || this.polling) return;
     this.polling = true;
     try {
-      const counts = await Promise.all(this.data.classes.map((c) => count(query(collection(db, "attempts"),
+      // Only classes with a quiz open now (usually one per period).
+      const open = this.data.classes.filter((c) => this.hasOpenQuiz(c));
+      const counts = await Promise.all(open.map((c) => count(query(collection(db, "attempts"),
         where("grade", "==", c.grade), where("section", "==", c.section), where("status", "==", "in_progress")))));
       let changed = false;
-      this.data.classes.forEach((c, i) => { if (c.inProgress !== counts[i]) { c.inProgress = counts[i]; changed = true; } });
+      this.data.classes.forEach((c) => {
+        const i = open.indexOf(c);
+        const n = i >= 0 ? counts[i] : 0;
+        if (c.inProgress !== n) { c.inProgress = n; changed = true; }
+      });
       if (changed) { this.renderAttention(); this.renderClasses(); }
     } catch (err) {
       console.info("Taking-now check failed", err?.code || err);
@@ -134,20 +179,23 @@ export class OverviewView {
     return { teachers, students, completed, graded };
   }
 
-  /** Every class (grade + section) the user works with, with its figures (3 count queries each). */
+  /** Every class (grade + section) the user works with, with its figures (2-3 count queries each). */
   async classStats() {
     const s = teacher.settings;
     const pairs = [];
     myGrades(s).forEach((g) => mySections(s, g).forEach((sec) => pairs.push({ grade: String(g), section: String(sec) })));
-    return Promise.all(pairs.map(async (p) => {
-      const inClass = [where("grade", "==", p.grade), where("section", "==", p.section)];
-      const [submitted, graded, inProgress] = await Promise.all([
-        count(query(collection(db, "attempts"), ...inClass, where("status", "==", "submitted"))),
-        count(query(collection(db, "results"), ...inClass)),
-        count(query(collection(db, "attempts"), ...inClass, where("status", "==", "in_progress")))
-      ]);
-      return { ...p, submitted, graded, inProgress };
-    }));
+    return Promise.all(pairs.map((p) => this.countClass(p)));
+  }
+
+  /** Submitted, graded and (only with a quiz open) in-progress counts of one class. */
+  async countClass(p) {
+    const inClass = [where("grade", "==", p.grade), where("section", "==", p.section)];
+    const [submitted, graded, inProgress] = await Promise.all([
+      count(query(collection(db, "attempts"), ...inClass, where("status", "==", "submitted"))),
+      count(query(collection(db, "results"), ...inClass)),
+      this.hasOpenQuiz(p) ? count(query(collection(db, "attempts"), ...inClass, where("status", "==", "in_progress"))) : Promise.resolve(0)
+    ]);
+    return { grade: p.grade, section: p.section, submitted, graded, inProgress };
   }
 
   /** Latest submissions (Admin: all; teacher: their classes). */
@@ -340,7 +388,7 @@ export class OverviewView {
     if (!box || !this.data) return;
     const recent = this.data.recent;
     box.innerHTML = recent.length ? `<ul class="ov-list">${recent.map((a) => `<li>
-        <a class="ov-list-main" href="result.html?id=${encodeURIComponent(a.id)}"><b>${escapeHtml(nameFor(a))}</b><span>${escapeHtml(a.quizTitle)}</span></a>
+        <a class="ov-list-main" href="result.html?id=${encodeURIComponent(a.id)}" target="_blank"><b>${escapeHtml(nameFor(a))}</b><span>${escapeHtml(a.quizTitle)}</span></a>
         <span class="ov-list-meta"><span class="badge badge-muted">${escapeHtml(a.grade)}${escapeHtml(a.section)} · Roll ${escapeHtml(a.rollNo)}</span><span class="small muted">${escapeHtml(formatDateTime(a.submittedAt))}</span></span>
       </li>`).join("")}</ul>` : '<p class="empty">No submissions yet.</p>';
   }

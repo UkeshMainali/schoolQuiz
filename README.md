@@ -35,7 +35,7 @@ classroom-quiz/
 ├── result.html           One quiz record (Admin, or the class's teachers)
 ├── student.html          Forwards old history links to the dashboard's Student record tab
 ├── my-results.html       Check My Results: a student's own performance summary (v3.3)
-├── about.html            About page: the creator, the story and the build timeline (css/about.css, js/about.js, assets/shots/)
+├── about.html            About page with the creator credit
 ├── assets/
 │   ├── img/              EES logo (original SVG/PNG files, header logo, white sign-in logo, favicons)
 │   └── site.webmanifest  App name and icons for phones
@@ -514,7 +514,7 @@ What a frontend-only app **cannot** do:
 - **Live updates (v3.6)** use small listeners, so an open dashboard costs very little: the 10 newest **submitted** attempts (a document is read once, when a student submits; progress saves of students still answering are not read), for the Admin the single newest result and review, for teachers one small signal document per class (`live/{grade_section}`), the quiz list, settings, students and requests. A new submission makes the visible page re-read only what it shows: Results re-reads the changed rows (anything else at most once a minute), the Overview its counts at most once a minute, the student list at most once a minute, Analysis at most every 5 minutes. "Taking a quiz now" on the Overview is one count query per class, checked every 90 seconds while the Overview is on screen.
 - **Local copy on staff computers (v3.6).** The dashboard and result pages keep what the listeners have read (quizzes, students, tabs, settings) in the browser (IndexedDB). Opening the dashboard again within 30 minutes reads only what changed, instead of every student and quiz again. Signing out deletes the copy. Student pages keep nothing.
 - **Bulk actions** (grade, review, archive, restore, delete, import) are written in batches of at most 400 writes, with each record's documents in the same batch, so a record is never half moved. If something fails part way, the message says how many records were completed and the rest are untouched.
-- **No composite index is required.** `firestore.indexes.json` lists 1 *recommended* index, attempts (grade, section, submittedAt descending), for teachers' recent submissions and live submissions; without it a teacher's dashboard checks for new submissions every 90 seconds instead of at once. Otherwise: every query uses equality filters plus document-id order, which Firestore serves from its automatic indexes. (This was checked on the emulator, which does not enforce indexes; if the live project ever reports a missing index, the error message contains a link that creates it.)
+- **No composite index is required.** `firestore.indexes.json` lists 3 *recommended* indexes for teacher accounts (section 17); without them a teacher's dashboard checks for new submissions every 90 seconds and reads its student list in full when it opens. Otherwise: every query uses equality filters plus document-id order, which Firestore serves from its automatic indexes. (This was checked on the emulator, which does not enforce indexes; if the live project ever reports a missing index, the error message contains a link that creates it.)
 - The free Spark plan allows 50,000 reads, 20,000 writes and 20,000 deletes per day; the count starts again at midnight Pacific time (1:45 PM in Nepal). When it runs out, nothing can be read or written until then, and the security rules cannot check anything either, so submits and retakes are refused. Version 3.6 cut the reads a test costs (see section 17).
 
 Measured on the emulator: **40 students taking a 20-question quiz at the
@@ -641,7 +641,7 @@ Version 1 links still work: `index.html`, `quiz.html`, `dashboard.html` and
 - **Icons:** every button, link button and menu item gets a Font Awesome 6.5.2 icon (loaded from cdnjs) chosen by `js/icons.js` from its label, so new buttons get one automatically. Add `data-icon="name"` to a button to pick an icon, or `data-icon="none"` for no icon.
 - **Typography and spacing:** headings use Plus Jakarta Sans and text uses Inter (Google Fonts), with more space around cards, fields and pages.
 - **Micro-interactions:** buttons lift and press, arrows nudge on hover, menus and dropdowns pop in, dialogs rise in and tab panels fade in. All of it is turned off for people who choose reduced motion on their device.
-- **About page and credit:** `about.html` (redesigned 30 November 2026) shows the creator, Ukesh Mainali, with a portrait, a pop quiz, the numbers, the story and a timeline of every version. It uses its own `css/about.css` and `js/about.js` and does not change any other page. It credits the creator with a link to https://www.instagram.com/mainaliukesh.143783333/. The same credit is in the footer of the student pages and on the teacher sign-in page.
+- **About page and credit:** `about.html` describes the site and credits the creator with a link to https://www.instagram.com/mainaliukesh.143783333/. The same credit is in the footer of the student pages and on the teacher sign-in page.
 - **Alignment:** every filter has a label above it, so fields and buttons in a row line up; rows that mix text and buttons are centred on one line.
 
 ---
@@ -942,6 +942,9 @@ During the first real class test the project used up the Spark plan's **50,000 f
 
 - **Far fewer reads during a test.** Dashboards no longer listen to students' progress saves, only to submissions (one read per submission). Results adds or updates just the changed rows; other refreshes happen at most once a minute (Overview and the student list too, Analysis every 5 minutes). "Taking a quiz now" is a count query every 90 seconds, only while the Overview is open. The student results portal now republishes only the students whose records changed. Students save progress to the server once a minute instead of every 30 seconds (answers are still saved on the device at every click).
 - **Local copy on staff computers.** The dashboard keeps what it has read in the browser's IndexedDB, so opening it again reads only what changed. Signing out deletes it.
+- **Student list kept on the computer.** The list of students is saved in the browser for each staff account and survives closing the dashboard. When the dashboard opens it reads only students added or edited since last time, plus one count per class (if a student was deleted or moved, that class is read again). Signing out deletes it.
+- **Results open in a new tab.** Opening a result no longer reloads the dashboard; **Back** on the result page closes the tab. After **Allow retake** the result page stays where it is.
+- **"Taking a quiz now"** is only checked for classes that have a quiz open, and live refreshes of the Overview re-count only the classes that changed.
 - **Submit for the student.** A quiz that is still *in progress* can be submitted by its teacher or the Admin: from the row menu on Results, the selection bar (**Submit**), the student record, or the result page. The saved answers are submitted exactly as they are. Use it for the quizzes that got stuck during the test, then grade them.
 - **Clear messages.** When the daily limit is used up, staff see *"The free daily database limit has been used up. It starts again at 1:45 PM."* Students see *"The server is busy. Your answers are saved. Keep this page open: it will try again every minute"*, and the page retries by itself.
 - **Allow retake** copies the attempt as it is on the server at that moment, so a student who saved an answer a second earlier no longer makes it fail.
@@ -949,11 +952,15 @@ During the first real class test the project used up the Spark plan's **50,000 f
 ### Upgrade steps (from 3.5; nothing is deleted)
 
 1. **Publish the new security rules** (`firestore.rules`): they add *Submit for the student*.
-2. Recommended: create the composite index from `firestore.indexes.json` (Firestore > Indexes > Composite > Add: collection `attempts`, fields `grade` Ascending, `section` Ascending, `submittedAt` Descending). Without it teachers' dashboards still work and check for new submissions every 90 seconds.
+2. Recommended: create the 3 composite indexes from `firestore.indexes.json` (Firestore > Indexes > Composite > Add index):
+   - collection `attempts`: `grade` Ascending, `section` Ascending, `submittedAt` Descending;
+   - collection `students`: `grade` Ascending, `section` Ascending, `createdAt` Ascending;
+   - collection `students`: `grade` Ascending, `section` Ascending, `updatedAt` Ascending.
+   They are used by **teacher** accounts only. Without them teachers' dashboards still work: new submissions show within 90 seconds, and their student list is read in full when the dashboard opens. The Admin needs none.
 3. Upload the website files to GitHub (Netlify publishes them).
 4. For today's stuck quizzes: open **Results**, choose the quiz, select the *In progress* records and press **Submit**, then **Grade**.
 
 ### Testing done for version 3.6
 
 - **12 new security-rule tests** for *Submit for the student* (own class and Admin allowed; another teacher, changed answers, someone else's name, missing flag, already submitted and previous attempts refused; students' own saving and submitting unchanged) and the teacher's retake batch.
-- **21 new browser checks** on the emulators: Overview "taking a quiz now" from counts; the local copy is created and deleted on sign out; a student starting does not reload Results; a submission appears live for the Admin and for a teacher; *Submit for the student* from the row menu, the selection bar and the result page; retake; a student's normal submit; the "reset by your teacher" message; no page errors.
+- **29 new browser checks** on the emulators: the student list kept on the computer (new, renamed and deleted students picked up on reopening; a new student appears live; a teacher keeps only their classes and loses a student moved away; signing out deletes it); result links open in a new tab; Overview "taking a quiz now" from counts; the local copy is created and deleted on sign out; a student starting does not reload Results; a submission appears live for the Admin and for a teacher; *Submit for the student* from the row menu, the selection bar and the result page; retake; a student's normal submit; the "reset by your teacher" message; no page errors.

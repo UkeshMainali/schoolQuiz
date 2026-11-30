@@ -58,10 +58,20 @@ const REVIEW = {
 };
 
 let attempt, result, quiz, key, settings;
+let retaken = false; // this page moved the record for a retake
 
 if (isArchive) {
   $("backLink").textContent = "← Back to archive";
 }
+
+// Results open in their own tab (v3.6), so the dashboard is never reloaded
+// (each reload costs reads). "Back" closes this tab and returns to it.
+$("backLink").addEventListener("click", (e) => {
+  if (history.length > 1) return;
+  e.preventDefault();
+  window.close();
+  setTimeout(() => { location.href = "dashboard.html"; }, 300); // the browser did not allow closing
+});
 
 watchStaff(() => {
   document.body.classList.toggle("is-admin", isAdmin());
@@ -132,13 +142,13 @@ function watchRecord(cols) {
   onSnapshot(doc(db, cols.attempts, attemptId), (snap) => {
     if (firstA) { firstA = false; return; }
     if (snap.metadata.hasPendingWrites) return;
-    if (!snap.exists()) { note(isArchive ? "This record was restored or deleted." : "This record was archived, deleted or moved for a retake.", "warning"); return; }
+    if (!snap.exists()) { if (retaken) return; note(isArchive ? "This record was restored or deleted." : "This record was archived, deleted or moved for a retake.", "warning"); return; }
     attempt = { id: snap.id, ...snap.data() };
     rerender();
   }, (err) => console.warn("Live record updates stopped", err));
   onSnapshot(doc(db, cols.results, attemptId), (snap) => {
     if (firstR) { firstR = false; return; }
-    if (snap.metadata.hasPendingWrites) return;
+    if (snap.metadata.hasPendingWrites || retaken) return;
     result = snap.exists() ? { id: snap.id, ...snap.data() } : null;
     rerender();
   }, (err) => console.warn("Live result updates stopped", err));
@@ -409,8 +419,9 @@ const ACTIONS = {
     attempt = { id: aSnap.id, ...aSnap.data() };
     result = rSnap.exists() ? { id: rSnap.id, ...rSnap.data() } : null;
     await allowRetake(record());
+    retaken = true;
+    $("actions").innerHTML = "";
     note("Done. The old attempt is kept as a previous attempt, and the student can start again.", "success");
-    setTimeout(() => location.replace(historyUrl()), 1200);
   },
   async archive() {
     if (!isAdmin()) { note(NO_PERMISSION, "error"); return; }

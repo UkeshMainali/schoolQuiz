@@ -606,7 +606,7 @@ export class RecordsView {
     const history = historyLink(r.grade, r.section, r.rollNo);
     const view = `result.html?id=${encodeURIComponent(r.id)}${this.isArchive ? "&source=archive" : ""}`;
     const items = [
-      `<a href="${view}">View details</a>`,
+      `<a href="${view}" target="_blank">View details</a>`,
       `<a href="${history}">Student record</a>`
     ];
     if (this.isArchive) {
@@ -647,7 +647,7 @@ export class RecordsView {
     this.$("[data-body]").innerHTML = pageRows.map((r) => `
       <tr data-id="${escapeHtml(r.id)}" class="${this.selected.has(r.id) ? "selected" : ""}">
         <td class="col-check"><input type="checkbox" data-select="${escapeHtml(r.id)}"${this.selected.has(r.id) ? " checked" : ""} aria-label="Select ${escapeHtml(r.studentName)}"></td>
-        <td class="name-cell"><a href="result.html?id=${encodeURIComponent(r.id)}${this.isArchive ? "&source=archive" : ""}">${escapeHtml(r.studentName)}</a></td>
+        <td class="name-cell"><a href="result.html?id=${encodeURIComponent(r.id)}${this.isArchive ? "&source=archive" : ""}" target="_blank">${escapeHtml(r.studentName)}</a></td>
         <td class="num">${escapeHtml(r.rollNo)}</td>
         <td>${escapeHtml(r.grade)}</td>
         <td>${escapeHtml(r.section)}</td>

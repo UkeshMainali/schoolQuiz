@@ -781,7 +781,7 @@ export class StudentRecordView {
   detailMenu(r) {
     const id = escapeHtml(r.id);
     const item = (act, label) => `<button type="button" data-ract="${act}" data-id="${id}">${label}</button>`;
-    const items = [`<a href="result.html?id=${encodeURIComponent(r.id)}${r.archived ? "&source=archive" : ""}">Open full record</a>`];
+    const items = [`<a href="result.html?id=${encodeURIComponent(r.id)}${r.archived ? "&source=archive" : ""}" target="_blank">Open full record</a>`];
     if (r.timeUp && !r.archived) items.push(item("submit-expired", "Submit (time is up)"));
     else if (r.grading === "in_progress" && !r.archived && !r.previous) items.push(item("submit-expired", "Submit for the student"));
     if (gradable(r)) items.push(item("grade", r.grading === "graded" ? "Recalculate marks" : "Grade now"));
@@ -804,7 +804,7 @@ export class StudentRecordView {
         <p class="small muted">${escapeHtml(r.studentName)} · Roll ${escapeHtml(r.rollNo)} · Grade ${escapeHtml(r.grade)} ${escapeHtml(r.section)}${r.submittedMs ? ` · ${escapeHtml(formatDateTime(r.attempt.submittedAt))}` : ""}</p></div>
         <button type="button" class="btn btn-small btn-ghost" data-close aria-label="Close" data-icon="xmark">Close</button></div>
       <div class="sheet-body">${skeleton("table", { cols: 5, rows: 4 })}</div>
-      <div class="actions"><a class="btn" href="result.html?id=${encodeURIComponent(r.id)}${r.archived ? "&source=archive" : ""}">Open full record</a><button type="button" class="btn btn-primary" data-close>Done</button></div>
+      <div class="actions"><a class="btn" href="result.html?id=${encodeURIComponent(r.id)}${r.archived ? "&source=archive" : ""}" target="_blank">Open full record</a><button type="button" class="btn btn-primary" data-close>Done</button></div>
     </div>`;
     document.body.appendChild(backdrop);
     const close = () => { document.removeEventListener("keydown", onKey); backdrop.remove(); };
