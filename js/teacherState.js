@@ -83,7 +83,14 @@ async function migrateAndLoadTabs() {
   }
   // The Admin keeps the staff directory current, so every teacher can pick
   // colleagues in the share dialog (it only writes when something changed).
-  if (isAdmin()) import("./sharing.js").then((m) => m.loadStaff()).catch((err) => console.warn("Staff directory not updated", err));
+  // Checked at most twice a day per device (the Add teacher page refreshes it after every change).
+  let last = 0;
+  try { last = Number(localStorage.getItem("ees.staffSync") || 0); } catch { /* storage blocked */ }
+  if (isAdmin() && Date.now() - last > 12 * 3600e3) {
+    import("./sharing.js").then((m) => m.loadStaff())
+      .then(() => { try { localStorage.setItem("ees.staffSync", String(Date.now())); } catch { /* ignore */ } })
+      .catch((err) => console.warn("Staff directory not updated", err));
+  }
 }
 
 function quizEntry(d) {

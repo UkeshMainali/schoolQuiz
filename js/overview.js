@@ -12,7 +12,8 @@
 // Admin: the whole school. Teacher: their own classes and quizzes.
 // Counts use Firestore count queries (1 read per 1,000 documents counted).
 // The page updates by itself (see live.js): new submissions refresh the
-// figures at most every 20 seconds; "taking a quiz now" costs no reads.
+// figures at most once a minute. "Taking a quiz now" is one count query per
+// class, checked again every 90 seconds while the Overview is on screen.
 
 import { db, collection, query, where, getCountFromServer, getDocs, orderBy, limit } from "./firebase.js";
 import { splitScope } from "./records.js";
@@ -21,11 +22,11 @@ import { teacher, appNotice, onTeacherChange } from "./teacherState.js";
 import { requestsState, pendingCount } from "./requests.js";
 import { allStudents, nameFor } from "./students.js";
 import { ownerLabel } from "./quizAdmin.js";
-import { live } from "./live.js";
 import { escapeHtml, formatDateTime, friendlyError, toDate, skeleton, pluralize } from "./utilities.js";
 
 const count = async (q) => (await getCountFromServer(q)).data().count;
-const LIVE_MIN_GAP = 20000;
+const LIVE_MIN_GAP = 60000;
+const TAKING_POLL_MS = 90000;
 
 function greeting() {
   const h = new Date().getHours();
@@ -64,6 +65,7 @@ export class OverviewView {
 
   show() {
     this.shown = true;
+    if (!this.takingTimer) this.takingTimer = setInterval(() => this.pollTaking(), TAKING_POLL_MS);
     // Figures are re-read at most once a minute when the tab is opened.
     if (Date.now() - this.loadedAt > 60000) this.load({ quiet: !!this.data });
   }
@@ -104,11 +106,21 @@ export class OverviewView {
     }, Math.max(0, wait));
   }
 
-  /** Students started or saved an answer: update "taking a quiz now" (no reads). */
-  liveProgress() {
-    if (!this.data) return;
-    this.renderAttention();
-    this.renderClasses();
+  /** "Taking a quiz now": one count query per class, only while the Overview is on screen. */
+  async pollTaking() {
+    if (!this.data || this.el.hidden || document.hidden || this.polling) return;
+    this.polling = true;
+    try {
+      const counts = await Promise.all(this.data.classes.map((c) => count(query(collection(db, "attempts"),
+        where("grade", "==", c.grade), where("section", "==", c.section), where("status", "==", "in_progress")))));
+      let changed = false;
+      this.data.classes.forEach((c, i) => { if (c.inProgress !== counts[i]) { c.inProgress = counts[i]; changed = true; } });
+      if (changed) { this.renderAttention(); this.renderClasses(); }
+    } catch (err) {
+      console.info("Taking-now check failed", err?.code || err);
+    } finally {
+      this.polling = false;
+    }
   }
 
   async adminStats() {
@@ -122,18 +134,19 @@ export class OverviewView {
     return { teachers, students, completed, graded };
   }
 
-  /** Every class (grade + section) the user works with, with its figures (2 count queries each). */
+  /** Every class (grade + section) the user works with, with its figures (3 count queries each). */
   async classStats() {
     const s = teacher.settings;
     const pairs = [];
     myGrades(s).forEach((g) => mySections(s, g).forEach((sec) => pairs.push({ grade: String(g), section: String(sec) })));
     return Promise.all(pairs.map(async (p) => {
       const inClass = [where("grade", "==", p.grade), where("section", "==", p.section)];
-      const [submitted, graded] = await Promise.all([
+      const [submitted, graded, inProgress] = await Promise.all([
         count(query(collection(db, "attempts"), ...inClass, where("status", "==", "submitted"))),
-        count(query(collection(db, "results"), ...inClass))
+        count(query(collection(db, "results"), ...inClass)),
+        count(query(collection(db, "attempts"), ...inClass, where("status", "==", "in_progress")))
       ]);
-      return { ...p, submitted, graded };
+      return { ...p, submitted, graded, inProgress };
     }));
   }
 
@@ -175,9 +188,7 @@ export class OverviewView {
   }
 
   takingNow(grade, section) {
-    let n = 0;
-    live.inProgress.forEach((a) => { if ((!grade || String(a.grade) === grade) && (!section || String(a.section) === section)) n++; });
-    return n;
+    return (this.data?.classes || []).reduce((n, c) => n + ((!grade || c.grade === grade) && (!section || c.section === section) ? c.inProgress || 0 : 0), 0);
   }
 
   toGrade() {

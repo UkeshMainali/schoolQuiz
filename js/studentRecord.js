@@ -11,7 +11,7 @@
 //        answer sheet, grade and review, and send requests for the rest.
 // Both roles can open a test's answer sheet right here and grade it.
 
-import { fetchStudentRecords, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitExpiredAttempts } from "./records.js";
+import { fetchStudentRecords, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents } from "./records.js";
 import { gradeAttempts, gradeAttempt, loadAnswerKey, clearKeyCache } from "./grading.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
 import { toRow } from "./recordsView.js";
@@ -613,7 +613,17 @@ export class StudentRecordView {
       if (mine) await this.openStudent(this.detailStudent ? { student: this.detailStudent } : w, { quiet: true });
       return;
     }
-    if (this.loadedKey) await this.load({ quiet: true });
+    if (!this.loadedKey) return;
+    // The class list re-reads whole classes: at most once a minute during live updates.
+    if (!ids) { await this.load({ quiet: true }); return; }
+    if (this.reloadTimer) return;
+    const wait = Math.max(0, 60000 - (Date.now() - (this.reloadedAt || 0)));
+    this.reloadTimer = setTimeout(() => {
+      this.reloadTimer = null;
+      if (this.el.closest(".tab-panel")?.hidden || this.current) { this.loadedKey = null; return; }
+      this.reloadedAt = Date.now();
+      this.load({ quiet: true });
+    }, wait);
   }
 
   // ---------------------------------------------------------- one student
@@ -773,6 +783,7 @@ export class StudentRecordView {
     const item = (act, label) => `<button type="button" data-ract="${act}" data-id="${id}">${label}</button>`;
     const items = [`<a href="result.html?id=${encodeURIComponent(r.id)}${r.archived ? "&source=archive" : ""}">Open full record</a>`];
     if (r.timeUp && !r.archived) items.push(item("submit-expired", "Submit (time is up)"));
+    else if (r.grading === "in_progress" && !r.archived && !r.previous) items.push(item("submit-expired", "Submit for the student"));
     if (gradable(r)) items.push(item("grade", r.grading === "graded" ? "Recalculate marks" : "Grade now"));
     if (!r.archived && r.submitted) {
       if (r.review !== "accepted") items.push(item("accept", "Accept"));
@@ -856,12 +867,12 @@ export class StudentRecordView {
       const { graded, skipped } = await gradeAttempts(list.map((r) => r.attempt), existing, teacher.settings.passPercent);
       appNotice(`Graded ${pluralize(graded, "test")}.${skipped.length ? ` ${skipped.length} could not be graded because the quiz has no answer key.` : ""}`, skipped.length ? "warning" : "success");
     } else if (act === "submit-expired") {
-      const list = rows.filter((r) => r.timeUp && !r.archived);
+      const list = rows.filter((r) => r.grading === "in_progress" && !r.archived && !r.previous);
       if (!list.length) return;
-      const ok = await confirmDialog({ title: "Submit this quiz? The time is up.", text: "The answers saved before the time ran out are submitted as they are.", okText: "Submit" });
+      const ok = await confirmDialog({ title: "Submit this quiz for the student?", text: "The saved answers are submitted as they are.", okText: "Submit" });
       if (!ok) return;
-      await submitExpiredAttempts(list);
-      logActivity("attempts_time_up", `Submitted ${pluralize(list.length, "timed quiz", "timed quizzes")} after the time ran out`, list.map((r) => r.id).join(",").slice(0, 200));
+      await submitForStudents(list);
+      logActivity("attempts_submitted", `Submitted ${pluralize(list.length, "quiz", "quizzes")} for students`, list.map((r) => r.id).join(",").slice(0, 200));
       appNotice("Submitted. You can grade it now.", "success");
     } else {
       const value = { accept: "accepted", decline: "declined", pending: "pending" }[act];

@@ -12,7 +12,8 @@ import {
   inMemoryPersistence, setPersistence, updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  getFirestore, connectFirestoreEmulator,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
+  terminate, clearIndexedDbPersistence, connectFirestoreEmulator,
   doc, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
   orderBy, limit, startAfter, writeBatch, serverTimestamp, Timestamp, documentId,
   getCountFromServer, runTransaction, addDoc, onSnapshot
@@ -30,7 +31,35 @@ const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+
+// Staff pages keep a local copy of what the live listeners have read
+// (quizzes, students, tabs...). When the dashboard is opened again, Firestore
+// sends only what changed instead of everything (each document read counts
+// toward the free daily limit). Student pages keep nothing on the device.
+// The copy is deleted when staff sign out (see clearLocalData).
+const staffPage = /\/(dashboard|result)(\.html)?$/.test(location.pathname);
+function makeDb() {
+  if (staffPage) {
+    try {
+      return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    } catch (err) {
+      console.warn("Local cache unavailable", err);
+    }
+  }
+  return initializeFirestore(app, { localCache: memoryLocalCache() });
+}
+export const db = makeDb();
+
+/** Deletes the staff page's local copy (on sign out). The page must reload afterwards. */
+export async function clearLocalData() {
+  if (!staffPage) return;
+  try {
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  } catch (err) {
+    console.warn("Local cache not cleared", err);
+  }
+}
 
 // Local testing only: open any page with ?emulator=1 on localhost to use the
 // Firebase Emulator Suite instead of the live project. Ignored elsewhere.

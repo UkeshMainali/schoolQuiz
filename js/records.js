@@ -251,6 +251,25 @@ export function submitExpiredAttempts(records) {
   return runGrouped(records.map((r) => ({ ops: [{ type: "update", col: "attempts", id: r.id, data }] })));
 }
 
+/**
+ * Staff submit quizzes a student could not send (v3.6: e.g. the daily
+ * database limit was used up when they pressed Submit). The saved answers
+ * are kept exactly as they are; only the status changes. Timed quizzes
+ * whose time is over are marked auto-submitted as before.
+ * records: rows with { id, timeUp }.
+ */
+export function submitForStudents(records) {
+  const uid = auth.currentUser?.uid || "";
+  return runGrouped(records.map((r) => ({
+    ops: [{
+      type: "update", col: "attempts", id: r.id,
+      data: r.timeUp
+        ? { status: "submitted", submittedAt: serverTimestamp(), autoSubmitted: true, submittedBy: uid }
+        : { status: "submitted", submittedAt: serverTimestamp(), staffSubmitted: true, submittedBy: uid }
+    }]
+  })));
+}
+
 /** Permanently deletes records (attempt + result) from one source. */
 export function deleteRecords(source, records, onProgress) {
   const cols = SOURCES[source];

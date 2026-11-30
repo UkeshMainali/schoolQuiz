@@ -295,7 +295,6 @@ const livePending = new Set();
 let liveTimer = null;
 function onLiveEvent(e) {
   if (e.type === "status") { paintLiveBadge(); return; }
-  if (e.type === "progress") { if (currentTab() === "overview") parts.overview.liveProgress(); return; }
   if (e.type !== "records") return;
   e.ids.forEach((id) => livePending.add(id));
   scheduleLiveFlush(1500);
@@ -384,8 +383,9 @@ function openTab(name, { skipShow = false } = {}) {
   currentTabName = name;
   storage.set(TAB_KEY, name);
   if (name === "overview") parts.overview.show();
-  if (name === "results" && stale.results) {
+  if (name === "results" && (stale.results || parts.results.staleLive)) {
     stale.results = false;
+    parts.results.staleLive = false;
     // After live changes keep the page, filters and selection; otherwise start over.
     if (parts.results.loaded) parts.results.liveUpdate(null); else parts.results.load();
   }

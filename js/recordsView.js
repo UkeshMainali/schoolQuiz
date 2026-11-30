@@ -13,7 +13,7 @@
 
 import {
   queryAttempts, queryAllAttempts, fetchResults, countAttempts, setReviewStatus, deleteRecords,
-  archiveRecords, restoreRecords, isSplitScope, fetchRecordsByIds, idInScope, submitExpiredAttempts
+  archiveRecords, restoreRecords, isSplitScope, fetchRecordsByIds, idInScope, submitForStudents
 } from "./records.js";
 import { isAdmin, myGrades, mySections, NO_PERMISSION } from "./roles.js";
 import { openRequestDialog } from "./requests.js";
@@ -191,6 +191,7 @@ export class RecordsView {
           <b data-sel-count></b>
           ${a ? `
           <button type="button" class="btn btn-small" data-act="restore-selected">Restore</button>` : `
+          <button type="button" class="btn btn-small" data-act="submit-selected" data-sel-submit hidden>Submit</button>
           <button type="button" class="btn btn-small" data-act="grade-selected">Grade</button>
           <button type="button" class="btn btn-small" data-act="accept-selected">Accept</button>
           <button type="button" class="btn btn-small" data-act="decline-selected">Decline</button>`}
@@ -317,7 +318,11 @@ export class RecordsView {
     this.liveBusy = true;
     try {
       const onScreen = new Set(this.items.map((a) => a.id));
-      if (list && list.every((id) => onScreen.has(id))) await this.patchRecords(list);
+      const exact = list && list.every((id) => !id.includes("?"));
+      // Known records: re-read only those (2 reads each). Everything else
+      // re-reads the page, at most once a minute during live updates.
+      if (exact && (this.full || list.every((id) => onScreen.has(id)))) await this.patchRecords(list);
+      else if (list) this.reloadSoon();
       else await this.quietReload();
     } catch (err) {
       console.warn("Live update failed", err);
@@ -329,13 +334,39 @@ export class RecordsView {
     }
   }
 
-  /** Re-reads a few records that are on screen (2 reads each). */
+  /** A quiet reload, at most once a minute (live updates of records not on screen). */
+  reloadSoon() {
+    if (this.reloadTimer) return;
+    const wait = Math.max(0, 60000 - (Date.now() - (this.reloadedAt || 0)));
+    this.reloadTimer = setTimeout(async () => {
+      this.reloadTimer = null;
+      if (this.el.closest(".tab-panel")?.hidden) { this.staleLive = true; return; }
+      this.reloadedAt = Date.now();
+      try { await this.quietReload(); } catch (err) { console.warn("Live update failed", err); }
+    }, wait);
+  }
+
+  /** True when an attempt belongs to the current scope. */
+  inScope(a) {
+    const sc = this.scope;
+    return (!sc.grade || String(a.grade) === String(sc.grade)) && (!sc.section || String(a.section) === String(sc.section))
+      && (!sc.quizId || a.quizId === sc.quizId) && (!sc.rollNo || String(a.rollNo) === String(sc.rollNo))
+      && (!sc.studentId || a.studentId === sc.studentId);
+  }
+
+  /** Re-reads a few records (2 reads each). With the whole scope loaded, new ones are added. */
   async patchRecords(ids) {
     const seq = this.seq;
     const fresh = await fetchRecordsByIds(ids);
     if (seq !== this.seq) return;
     const byId = new Map(fresh.map((r) => [r.id, r]));
+    const known = new Set(this.items.map((a) => a.id));
     this.items = this.items.filter((a) => !ids.includes(a.id) || byId.has(a.id)).map((a) => byId.get(a.id)?.attempt || a);
+    if (this.full) {
+      fresh.forEach((r) => {
+        if (!known.has(r.id) && this.inScope(r.attempt)) { this.items.push(r.attempt); this.total += 1; }
+      });
+    }
     ids.forEach((id) => {
       const r = byId.get(id);
       if (r?.result) this.results.set(id, r.result); else this.results.delete(id);
@@ -581,7 +612,8 @@ export class RecordsView {
     if (this.isArchive) {
       items.push(`<button type="button" data-row-act="restore" data-id="${escapeHtml(r.id)}">Restore</button>`);
     } else {
-      if (r.timeUp) items.push(`<button type="button" data-row-act="submit-expired" data-id="${escapeHtml(r.id)}" data-icon="stopwatch">Submit (time is up)</button>`);
+      if (r.timeUp) items.push(`<button type="button" data-row-act="submit" data-id="${escapeHtml(r.id)}" data-icon="stopwatch">Submit (time is up)</button>`);
+      else if (r.grading === "in_progress" && !r.previous) items.push(`<button type="button" data-row-act="submit" data-id="${escapeHtml(r.id)}" data-icon="paper-plane">Submit for the student</button>`);
       if (r.submitted) {
         items.push(`<button type="button" data-row-act="grade" data-id="${escapeHtml(r.id)}">${r.grading === "graded" ? "Recalculate" : "Grade"}</button>`);
         if (r.review !== "accepted") items.push(`<button type="button" data-row-act="accept" data-id="${escapeHtml(r.id)}">Accept</button>`);
@@ -678,8 +710,11 @@ export class RecordsView {
   }
 
   renderSelection() {
-    const n = this.selectedRows().length;
+    const sel = this.selectedRows();
+    const n = sel.length;
     this.$("[data-selection]").hidden = n === 0;
+    const submitBtn = this.$("[data-sel-submit]");
+    if (submitBtn) submitBtn.hidden = !sel.some((r) => r.grading === "in_progress" && !r.previous);
     this.$("[data-sel-count]").textContent = `${n} selected`;
     const all = this.$('[data-act="select-all"]');
     const shownIds = (this.pageRows || []).map((r) => r.id);
@@ -822,13 +857,13 @@ export class RecordsView {
           return;
         }
         case "accept": case "decline": case "pending": return await this.review(verb, rows);
-        case "submit-expired": {
-          const list = rows.filter((r) => r.timeUp);
-          if (!list.length) { appNotice("The time of this quiz is not over yet.", "info"); return; }
-          const ok = await confirmDialog({ title: `Submit ${pluralize(list.length, "quiz", "quizzes")} whose time is up?`, text: "The answers saved before the time ran out are submitted as they are. Unanswered questions count as unanswered.", okText: "Submit" });
+        case "submit": case "submit-expired": {
+          const list = rows.filter((r) => r.grading === "in_progress" && !r.previous);
+          if (!list.length) { appNotice("Nothing to submit: no quiz in progress is selected.", "info"); return; }
+          const ok = await confirmDialog({ title: `Submit ${pluralize(list.length, "quiz", "quizzes")} for the student?`, text: "The saved answers are submitted as they are.", okText: "Submit" });
           if (!ok) return;
-          await submitExpiredAttempts(list);
-          logActivity("attempts_time_up", `Submitted ${pluralize(list.length, "timed quiz", "timed quizzes")} after the time ran out`, list.map((r) => r.id).join(",").slice(0, 200));
+          await submitForStudents(list);
+          logActivity("attempts_submitted", `Submitted ${pluralize(list.length, "quiz", "quizzes")} for students`, list.map((r) => r.id).join(",").slice(0, 200));
           appNotice(`Submitted ${pluralize(list.length, "quiz", "quizzes")}. You can grade ${list.length === 1 ? "it" : "them"} now.`, "success");
           this.onChanged?.("review");
           return void await this.quietReload();

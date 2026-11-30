@@ -35,7 +35,7 @@ classroom-quiz/
 ├── result.html           One quiz record (Admin, or the class's teachers)
 ├── student.html          Forwards old history links to the dashboard's Student record tab
 ├── my-results.html       Check My Results: a student's own performance summary (v3.3)
-├── about.html            About page with the creator credit
+├── about.html            About page: the creator, the story and the build timeline (css/about.css, js/about.js, assets/shots/)
 ├── assets/
 │   ├── img/              EES logo (original SVG/PNG files, header logo, white sign-in logo, favicons)
 │   └── site.webmanifest  App name and icons for phones
@@ -134,7 +134,7 @@ their attempt, so grading again overwrites the result instead of duplicating it.
 2. The first time, they enter name, roll number, grade and section. The section list shows only the sections of the chosen grade. The details are saved on the device (`localStorage`) and filled in next time. **Change details** edits them, and **Not you? Switch student** clears them on a shared computer.
 3. The homepage lists the open quizzes **for the student's grade** (plus version 1 quizzes without a grade), each with its title, grade, number of questions and marks, lesson information for merged quizzes, and a status: *Not started*, *In progress (5/9)*, *Completed* or *Started on another device*. Quizzes are never combined unless the teacher merged them.
 4. On **Start**, the quiz shuffles the question order and the option order of every question, and saves that order. Previous and Next never reshuffle, and neither does a refresh.
-5. Every answer is saved on the device immediately, and to Firestore at most every 30 seconds, on the review screen and when leaving the page.
+5. Every answer is saved on the device immediately, and to Firestore at most once a minute, on the review screen and when leaving the page.
 6. **Every question must be answered before submitting.** The review screen shows which questions are missing (in orange) and the message *"Please answer all 2 remaining questions before submitting."*, the Submit button stays disabled, and **Go to first unanswered** jumps back. The check is done again in JavaScript just before submitting, and the security rules refuse a submission that does not answer every question.
 7. Submitting is **one write** that sets `status: "submitted"`. After that the rules lock the attempt. If the internet is down, the student sees a clear "NOT submitted yet" message, and the submit is retried automatically when the connection returns.
 
@@ -505,16 +505,17 @@ What a frontend-only app **cannot** do:
 
 ## 7. Performance and Firestore usage
 
-- **Students:** the homepage reads the settings, the open-quiz list (small documents without questions) and one status check per quiz. Starting reads one quiz's questions. About 3 writes per student per quiz plus one per 30 seconds of activity.
+- **Students:** the homepage reads the settings, the open-quiz list (small documents without questions) and one status check per quiz. Starting reads one quiz's questions. About 3 writes per student per quiz plus one per minute of activity.
 - **Teacher, Results and Archive:** **50 records per page**. Opening the tab reads one count and the first 50 records of the chosen grade/section/quiz (plus their results, up to 6 small queries at a time). **Next** and **Previous** read the next or previous 50. Grade, section and quiz are Firestore filters, so they always cover every record.
 - **Sorting, searching and the status/date filters** must look at every record of the scope, not just one page. The first time you use one of them (or press **Show summary**, or run an action on *all shown*), the whole scope is read once in blocks of 500 and kept in memory; after that sorting, searching and paging are instant until you press Refresh or change grade, section or quiz. Choosing a grade, section or quiz first keeps this read small. Up to 5,000 records are read this way; above that the count says so.
 - **Why not sort in Firestore?** Sorting a filtered query by name, marks or date in Firestore needs a composite index for every combination of filter and column (dozens), and marks live in a separate collection that cannot be sorted together with the attempts. Reading pages in document order needs **no index at all**, so nothing has to be deployed and nothing can break on the live project. The cost is one larger read the first time you sort or search a big scope.
 - **Student history and Analysis** need every record of the chosen grade/section to calculate per-student and per-question figures, so they read it all (active and archived at the same time, up to 3,000 records) and then show **50 students per page**. Choosing a section makes this much faster.
 - **Quizzes:** the quiz list is small (no questions inside) and is read once; the table shows 50 quizzes per page, and search, filters and sorting cover all of them.
-- **Live updates (v3.1)** use small listeners, so an open dashboard costs very little: the students *taking a quiz right now* (usually a handful of documents), for the Admin the single newest result and review, for teachers one small signal document per class (`live/{grade_section}`, written once per grading or review action), the quiz list, settings, students and requests (these replace the reads the page did anyway when it opened). Each change costs one read per open dashboard. A new submission makes the visible page re-read only what it shows: Results re-reads the changed rows (or the current page), the Overview its counts at most every 20 seconds, Analysis at most once a minute. Pages that are not open re-read when you open them.
+- **Live updates (v3.6)** use small listeners, so an open dashboard costs very little: the 10 newest **submitted** attempts (a document is read once, when a student submits; progress saves of students still answering are not read), for the Admin the single newest result and review, for teachers one small signal document per class (`live/{grade_section}`), the quiz list, settings, students and requests. A new submission makes the visible page re-read only what it shows: Results re-reads the changed rows (anything else at most once a minute), the Overview its counts at most once a minute, the student list at most once a minute, Analysis at most every 5 minutes. "Taking a quiz now" on the Overview is one count query per class, checked every 90 seconds while the Overview is on screen.
+- **Local copy on staff computers (v3.6).** The dashboard and result pages keep what the listeners have read (quizzes, students, tabs, settings) in the browser (IndexedDB). Opening the dashboard again within 30 minutes reads only what changed, instead of every student and quiz again. Signing out deletes the copy. Student pages keep nothing.
 - **Bulk actions** (grade, review, archive, restore, delete, import) are written in batches of at most 400 writes, with each record's documents in the same batch, so a record is never half moved. If something fails part way, the message says how many records were completed and the rest are untouched.
-- **No composite index is required.** `firestore.indexes.json` lists 1 *optional* index for teachers' recent submissions (section 12); everything works without it. Otherwise: every query uses equality filters plus document-id order, which Firestore serves from its automatic indexes. (This was checked on the emulator, which does not enforce indexes; if the live project ever reports a missing index, the error message contains a link that creates it.)
-- The free Spark plan allows 50,000 reads, 20,000 writes and 20,000 deletes per day. A class of 40 taking a quiz and the teacher grading it uses a few hundred.
+- **No composite index is required.** `firestore.indexes.json` lists 1 *recommended* index, attempts (grade, section, submittedAt descending), for teachers' recent submissions and live submissions; without it a teacher's dashboard checks for new submissions every 90 seconds instead of at once. Otherwise: every query uses equality filters plus document-id order, which Firestore serves from its automatic indexes. (This was checked on the emulator, which does not enforce indexes; if the live project ever reports a missing index, the error message contains a link that creates it.)
+- The free Spark plan allows 50,000 reads, 20,000 writes and 20,000 deletes per day; the count starts again at midnight Pacific time (1:45 PM in Nepal). When it runs out, nothing can be read or written until then, and the security rules cannot check anything either, so submits and retakes are refused. Version 3.6 cut the reads a test costs (see section 17).
 
 Measured on the emulator: **40 students taking a 20-question quiz at the
 same time** all submitted, with all 20 answers stored, at about 3 writes per
@@ -565,6 +566,7 @@ works only on localhost and is remembered for the browser tab.
 | "Anonymous sign-in is not enabled" | Do step 3.1. |
 | Teacher sees **Access denied** | Create `teachers/{UID}` (step 3.3). The UID is shown on that screen. |
 | "You do not have permission" everywhere | The rules are not published, or the teacher document is missing (steps 3.3 and 3.4). |
+| "The free daily database limit has been used up" (or *Quota exceeded* in the console) | The Spark plan's 50,000 reads a day are used up. Everything works again after midnight Pacific time (the message shows the local time). Students' answers are saved on their device and on the server; afterwards, submit any stuck quizzes with **Submit for the student**. To never hit the limit, switch the Firebase project to the Blaze plan and set a small budget alert: the same free amounts apply, and 100,000 extra reads cost about US$0.06. |
 | "The query requires an index" | Not expected (no index is needed), but if it happens, open the link in the error message to create the index, wait a few minutes, and press Refresh. |
 | Students see "There are no quizzes for Grade 6" | Open the quiz on the **Quizzes** tab, check it is not archived, and check its grade matches the student's grade. |
 | A student's grade or section disappeared | It was removed in School settings. The student is asked to choose again; their old records are unchanged. |
@@ -639,7 +641,7 @@ Version 1 links still work: `index.html`, `quiz.html`, `dashboard.html` and
 - **Icons:** every button, link button and menu item gets a Font Awesome 6.5.2 icon (loaded from cdnjs) chosen by `js/icons.js` from its label, so new buttons get one automatically. Add `data-icon="name"` to a button to pick an icon, or `data-icon="none"` for no icon.
 - **Typography and spacing:** headings use Plus Jakarta Sans and text uses Inter (Google Fonts), with more space around cards, fields and pages.
 - **Micro-interactions:** buttons lift and press, arrows nudge on hover, menus and dropdowns pop in, dialogs rise in and tab panels fade in. All of it is turned off for people who choose reduced motion on their device.
-- **About page and credit:** `about.html` describes the site and credits the creator with a link to https://www.instagram.com/mainaliukesh.143783333/. The same credit is in the footer of the student pages and on the teacher sign-in page.
+- **About page and credit:** `about.html` (redesigned 30 November 2026) shows the creator, Ukesh Mainali, with a portrait, a pop quiz, the numbers, the story and a timeline of every version. It uses its own `css/about.css` and `js/about.js` and does not change any other page. It credits the creator with a link to https://www.instagram.com/mainaliukesh.143783333/. The same credit is in the footer of the student pages and on the teacher sign-in page.
 - **Alignment:** every filter has a label above it, so fields and buttons in a row line up; rows that mix text and buttons are centred on one line.
 
 ---
@@ -929,3 +931,29 @@ The "Assignment Completion Tracking" document mentioned in the request was not p
 
 - **115 security-rule tests** (105 from 3.4 plus 10 for `userPrefs`: own layout and folded sections read and saved by teachers and the Admin, nobody reads or writes another person's layout, wrong shapes, extra fields and students refused).
 - **100 browser checks** (the 54 from 3.4 plus 46 new). Besides the toolbar (one row, no labels, Columns pop-over, tab menu), section codes (CH, CO, L; tap for full names; full names in a wide column, codes again when narrowed), collapsing (only on the four pages above; folding Individual assessments brings Access codes up; remembered on a second device) and the School settings alignment (desktop and narrow screens), they cover: the picker starts collapsed on Quizzes, Results and Student record; hiding a column hides its header and cells; choices are saved to the account and appear on a second "device" (fresh browser); **Show all**; the last column cannot be hidden; the ⋯ menus on Results, Quizzes and the student list float fully visible, including the last row near the bottom of the screen; widths still survive a reload.
+
+## 17. Version 3.6: fixes from the first class test
+
+### What happened
+
+During the first real class test the project used up the Spark plan's **50,000 free reads for the day**. After that Firestore refused everything: Results and Overview did not load ("Quota exceeded"), students got *"This quiz can no longer be submitted"* (the security rules could not read the settings, so the submit was refused as "permission denied"), and **Allow retake** failed the same way. Most reads came from the dashboard: every progress save of every student was read again by each open dashboard, the Results tab re-read whole classes whenever a student started or submitted, and every return to the dashboard (for example after opening a result) read every student and quiz again.
+
+### What changed
+
+- **Far fewer reads during a test.** Dashboards no longer listen to students' progress saves, only to submissions (one read per submission). Results adds or updates just the changed rows; other refreshes happen at most once a minute (Overview and the student list too, Analysis every 5 minutes). "Taking a quiz now" is a count query every 90 seconds, only while the Overview is open. The student results portal now republishes only the students whose records changed. Students save progress to the server once a minute instead of every 30 seconds (answers are still saved on the device at every click).
+- **Local copy on staff computers.** The dashboard keeps what it has read in the browser's IndexedDB, so opening it again reads only what changed. Signing out deletes it.
+- **Submit for the student.** A quiz that is still *in progress* can be submitted by its teacher or the Admin: from the row menu on Results, the selection bar (**Submit**), the student record, or the result page. The saved answers are submitted exactly as they are. Use it for the quizzes that got stuck during the test, then grade them.
+- **Clear messages.** When the daily limit is used up, staff see *"The free daily database limit has been used up. It starts again at 1:45 PM."* Students see *"The server is busy. Your answers are saved. Keep this page open: it will try again every minute"*, and the page retries by itself.
+- **Allow retake** copies the attempt as it is on the server at that moment, so a student who saved an answer a second earlier no longer makes it fail.
+
+### Upgrade steps (from 3.5; nothing is deleted)
+
+1. **Publish the new security rules** (`firestore.rules`): they add *Submit for the student*.
+2. Recommended: create the composite index from `firestore.indexes.json` (Firestore > Indexes > Composite > Add: collection `attempts`, fields `grade` Ascending, `section` Ascending, `submittedAt` Descending). Without it teachers' dashboards still work and check for new submissions every 90 seconds.
+3. Upload the website files to GitHub (Netlify publishes them).
+4. For today's stuck quizzes: open **Results**, choose the quiz, select the *In progress* records and press **Submit**, then **Grade**.
+
+### Testing done for version 3.6
+
+- **12 new security-rule tests** for *Submit for the student* (own class and Admin allowed; another teacher, changed answers, someone else's name, missing flag, already submitted and previous attempts refused; students' own saving and submitting unchanged) and the teacher's retake batch.
+- **21 new browser checks** on the emulators: Overview "taking a quiz now" from counts; the local copy is created and deleted on sign out; a student starting does not reload Results; a submission appears live for the Admin and for a teacher; *Submit for the student* from the row menu, the selection bar and the result page; retake; a student's normal submit; the "reset by your teacher" message; no page errors.

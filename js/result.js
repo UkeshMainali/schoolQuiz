@@ -5,19 +5,19 @@
 // archive / restore and delete for the Admin only (teachers send a request).
 // firestore.rules decide what can really be read or changed.
 
-import { db, doc, getDoc, setDoc, onSnapshot } from "./firebase.js";
+import { db, doc, getDoc, getDocFromServer, setDoc, onSnapshot } from "./firebase.js";
 import { watchStaff } from "./auth.js";
 import { signalClasses } from "./live.js";
 import { isAdmin, NO_PERMISSION } from "./roles.js";
 import { lookupStudent } from "./students.js";
 import { openRequestDialog } from "./requests.js";
 import { loadAnswerKey, gradeAttempt, buildResultDoc, needsGrading } from "./grading.js";
-import { setReviewStatus, archiveRecords, restoreRecords, deleteRecords, allowRetake, SOURCES } from "./records.js";
+import { setReviewStatus, archiveRecords, restoreRecords, deleteRecords, allowRetake, submitForStudents, SOURCES } from "./records.js";
 import { buildBackup } from "./backup.js";
 import { buildReport, printHtml } from "./print.js";
 import { initColumnResize } from "./colResize.js";
 import {
-  loadSettings, escapeHtml, formatDateTime, toDate, friendlyError, showNotice, hideNotice, confirmDialog, downloadFile, historyLink
+  loadSettings, escapeHtml, formatDateTime, toDate, friendlyError, showNotice, hideNotice, confirmDialog, downloadFile, historyLink, attemptTimeUp
 } from "./utilities.js";
 
 const $ = (id) => document.getElementById(id);
@@ -228,6 +228,7 @@ function renderActions(submitted, review, needsSave) {
   const more = [];
   if (!isArchive && submitted && key && review !== "declined" && !needsSave) more.push(m("grade", result ? "Recalculate marks" : "Grade now"));
   if (!isArchive && submitted && review !== "pending") more.push(m("pending", "Mark pending review"));
+  if (!isArchive && !submitted && !attempt.previousAttempt) more.push(m("submit", attemptTimeUp(attempt) ? "Submit (time is up)" : "Submit for the student"));
   if (!isArchive && !attempt.previousAttempt) more.push(m("retake", "Allow retake"));
   if (isAdmin()) {
     more.push(m(isArchive ? "restore" : "archive", isArchive ? "Restore to results" : "Archive"));
@@ -385,6 +386,16 @@ const ACTIONS = {
     });
     printHtml(html);
   },
+  async submit() {
+    const ok = await confirmDialog({ title: "Submit this quiz for the student?", text: "The saved answers are submitted as they are.", okText: "Submit" });
+    if (!ok) return;
+    await submitForStudents([{ id: attempt.id, timeUp: attemptTimeUp(attempt) }]);
+    signalClasses([{ grade: attempt.grade, section: attempt.section }], "submitted");
+    const snap = await getDocFromServer(doc(db, "attempts", attempt.id));
+    if (snap.exists()) attempt = { id: snap.id, ...snap.data() };
+    render();
+    note("Submitted. You can grade it now.", "success");
+  },
   async retake() {
     const ok = await confirmDialog({
       title: "Allow this student to take the quiz again?",
@@ -392,6 +403,11 @@ const ACTIONS = {
       okText: "Allow retake"
     });
     if (!ok) return;
+    // Copy exactly what the server has now (the student may have saved since this page loaded).
+    const [aSnap, rSnap] = await Promise.all([getDocFromServer(doc(db, "attempts", attempt.id)), getDocFromServer(doc(db, "results", attempt.id))]);
+    if (!aSnap.exists()) { note("This record was archived, deleted or moved for a retake.", "warning"); return; }
+    attempt = { id: aSnap.id, ...aSnap.data() };
+    result = rSnap.exists() ? { id: rSnap.id, ...rSnap.data() } : null;
     await allowRetake(record());
     note("Done. The old attempt is kept as a previous attempt, and the student can start again.", "success");
     setTimeout(() => location.replace(historyUrl()), 1200);

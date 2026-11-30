@@ -104,7 +104,7 @@ export class AnalyticsView {
    */
   liveUpdate() {
     this.cache.clear();
-    const wait = 60000 - (Date.now() - (this.liveAt || 0));
+    const wait = 300000 - (Date.now() - (this.liveAt || 0)); // whole-scope re-read: at most every 5 minutes
     clearTimeout(this.liveTimer);
     this.liveTimer = setTimeout(() => this.quietLoad(), Math.max(0, wait));
   }

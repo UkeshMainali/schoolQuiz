@@ -200,8 +200,30 @@ export function round(value, digits = 1) {
 }
 
 /** Turns Firebase error codes into sentences a teacher or student can act on. */
+/**
+ * When the free daily Firestore limit starts again (midnight in California),
+ * as a time on this device, e.g. "1:45 PM". "" if it cannot be worked out.
+ */
+export function quotaResetTime() {
+  try {
+    const now = new Date();
+    const la = new Date(now.toLocaleString("en-US", { timeZone: "America/Los_Angeles" }));
+    const next = new Date(la);
+    next.setHours(24, 0, 0, 0);
+    return new Date(next.getTime() + (now.getTime() - la.getTime())).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
 export function friendlyError(err) {
   const code = err?.code || "";
+  if (code.includes("resource-exhausted")) {
+    const at = quotaResetTime();
+    return typeof document !== "undefined" && document.body?.classList.contains("teacher")
+      ? `The free daily database limit has been used up.${at ? ` It starts again at ${at}.` : ""}`
+      : "The server is busy. Please tell your teacher.";
+  }
   if (code.includes("permission-denied")) {
     return typeof document !== "undefined" && document.body?.classList.contains("teacher")
       ? "You don't have permission to perform this operation. Please contact the Admin."

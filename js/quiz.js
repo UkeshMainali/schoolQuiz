@@ -12,7 +12,7 @@ import {
 import { SHORT_ANSWER_MAX_LENGTH } from "./questionBank.js";
 import { lookupStudent } from "./students.js";
 
-const SAVE_INTERVAL_MS = 30000; // at most one progress write every 30 s per student
+const SAVE_INTERVAL_MS = 60000; // at most one progress write a minute per student (answers are also kept on the device)
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const TYPE_LABELS = { mcq: "Multiple choice", true_false: "True or false", short_answer: "Short answer" };
 
@@ -631,16 +631,49 @@ async function doSubmit() {
     finishSubmitted({ submittedAt: new Date() });
   } catch (err) {
     console.error(err);
+    const why = await submitFailure(err);
+    if (why === "submitted") return;
     state.submitting = false;
     els.submitConfirm.disabled = false;
     els.submitCancel.disabled = false;
     els.submitConfirm.textContent = "Try again";
-    const msg = err?.code === "permission-denied"
-      ? "This quiz can no longer be submitted. It may have been reset or closed by your teacher. Please tell your teacher."
-      : `Your quiz was NOT submitted yet. ${friendlyError(err)} Your answers are safe on this device. It will try again automatically when the internet is back.`;
+    const msg = why === "reset"
+      ? "This quiz can no longer be submitted. It was reset by your teacher. Please tell your teacher."
+      : why === "busy"
+        ? "The server is busy. Your answers are saved. Keep this page open: it will try again every minute."
+        : why === "refused"
+          ? "Your quiz could not be submitted. Your answers are saved. Please tell your teacher."
+          : `Your quiz was NOT submitted yet. ${friendlyError(err)} Your answers are safe on this device. It will try again automatically when the internet is back.`;
     showNotice(els.submitError, msg, "error");
-    if (err?.code !== "permission-denied") retryWhenOnline();
+    if (why === "busy") retryLater();
+    else if (why === "offline") retryWhenOnline();
   }
+}
+
+/**
+ * Works out why a submit failed: "submitted" (it went through after all),
+ * "reset" (the attempt is gone), "busy" (the database's daily limit is used
+ * up: the security rules cannot check anything, so Firebase refuses with
+ * "permission denied" too), "refused" (the rules said no) or "offline".
+ */
+async function submitFailure(err) {
+  const quota = (e) => String(e?.code || "").includes("resource-exhausted");
+  if (quota(err)) return "busy";
+  if (err?.code !== "permission-denied") return "offline";
+  try {
+    const res = await checkAttempt(state.attemptId);
+    if (res.state === "mine" && res.attempt.status === "submitted") { finishSubmitted(res.attempt); return "submitted"; }
+    if (res.state === "none") return "reset";
+    return "refused";
+  } catch (e) {
+    return quota(e) ? "busy" : "offline";
+  }
+}
+
+let retryLaterTimer = null;
+function retryLater() {
+  clearTimeout(retryLaterTimer);
+  retryLaterTimer = setTimeout(() => { if (!state.submitted && !els.submitModal.hidden) doSubmit(); }, 60000);
 }
 
 let retryArmed = false;

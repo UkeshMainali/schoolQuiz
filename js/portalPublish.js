@@ -60,23 +60,48 @@ export async function publishClasses(pairs, settings = null) {
   return n;
 }
 
-/** Republishes classes whose records changed (debounced). */
+/** Publishes some students of one class: [{ grade, section, rollNo }] (their records only). */
+export async function publishStudents(list, settings = null) {
+  settings = settings || await loadPortalSettings();
+  if (!settings.enabled) return 0;
+  const wanted = list.filter((p) => canSeeClass(p.grade, p.section));
+  const students = wanted.map((p) => allStudents().find((s) => String(s.grade) === String(p.grade)
+    && String(s.section) === String(p.section) && String(s.rollNo) === String(p.rollNo))).filter(Boolean);
+  if (!students.length) return 0;
+  const keys = await loadKeys(students.map((s) => s.id));
+  let n = 0;
+  for (const s of students.filter((st) => keys.has(st.id))) {
+    const { items, results } = await queryAllAttempts("active", { grade: String(s.grade), section: String(s.section), rollNo: String(s.rollNo) }, { max: 500 });
+    n += await publishSummaries([s], keys, { ...baseData(settings), attemptsByStudent: group(items), results }, { admin: isAdmin() });
+  }
+  return n;
+}
+
+/**
+ * Republishes the students whose records changed: 2 minutes after the last
+ * change (at most 5 minutes after the first), reading only those students'
+ * records.
+ */
 export const portalSync = {
-  dirty: new Set(),
+  dirty: new Map(),
   timer: null,
+  since: 0,
   markDirty(ids) {
     if (!directory.loaded) return;
     (ids ? [...ids] : []).forEach((id) => {
       const p = attemptIdParts(id);
-      if (p && p.grade !== "?" && p.section !== "?") this.dirty.add(`${p.grade}|${p.section}`);
+      if (p && p.grade !== "?" && p.section !== "?" && p.rollNo !== "?") this.dirty.set(`${p.grade}|${p.section}|${p.rollNo}`, p);
     });
     if (!this.dirty.size) return;
+    if (!this.since) this.since = Date.now();
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 60000);
+    const wait = Math.min(120000, Math.max(0, 300000 - (Date.now() - this.since)));
+    this.timer = setTimeout(() => this.flush(), wait);
   },
   async flush() {
-    const pairs = [...this.dirty].map((k) => { const [grade, section] = k.split("|"); return { grade, section }; });
+    const list = [...this.dirty.values()];
     this.dirty.clear();
-    try { await publishClasses(pairs); } catch (err) { console.warn("Student portal not updated", err); }
+    this.since = 0;
+    try { await publishStudents(list); } catch (err) { console.warn("Student portal not updated", err); }
   }
 };

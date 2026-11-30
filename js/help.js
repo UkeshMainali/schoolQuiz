@@ -27,7 +27,7 @@ const TEACHER = [
       "The menu on the left has everything you can use. Pages you cannot use are not shown."
     ])],
     ["Live updates (no refresh needed)", bullets([
-      "The dashboard updates by itself when a student starts or submits a quiz, or when someone else (the Admin or another teacher) grades or reviews a test. The <b>Live</b> label at the top right shows it is connected.",
+      "The dashboard updates by itself when a student submits a quiz, or when someone else (the Admin or another teacher) grades or reviews a test. <i>Taking a quiz now</i> on the Overview is checked every 90 seconds. The <b>Live</b> label at the top right shows it is connected.",
       "Open dialogs and menus are never closed by an update: it waits until you close them.",
       "<i>Reconnecting…</i> means the internet connection dropped. The page catches up by itself when it is back."
     ])]
@@ -90,6 +90,15 @@ const TEACHER = [
       "Open a student's result (Results → the student's name) and choose <b>More → Allow retake</b>.",
       "The old attempt is kept as a <i>previous attempt</i> and the student can start again.",
       "If you do nothing, each student can take each quiz once."
+    ])],
+    ["Submit a quiz for a student", bullets([
+      "For a quiz still <i>In progress</i> (the student could not send it, or left): open the ⋯ menu of the record and press <b>Submit for the student</b>, or select several records and press <b>Submit</b>. It is also on the result page and in the student record.",
+      "The answers the student saved are submitted as they are. Grade them afterwards."
+    ])],
+    ["Daily database limit", bullets([
+      "The free Firebase plan allows 50,000 reads a day. When they are used up, nothing loads, students cannot submit and retakes fail, until the limit starts again at midnight Pacific time (1:45 PM in Nepal). The message shows the time.",
+      "Students' answers stay saved. Afterwards, submit the stuck quizzes with <b>Submit for the student</b>.",
+      "To avoid it completely, the Admin can move the Firebase project to the Blaze plan with a small budget alert."
     ])]
   ]],
   ["Results and students", [
@@ -144,7 +153,7 @@ const ADMIN = [
       "Teachers only see their assigned classes and their own quizzes. They grade, review and open answer sheets for their own classes without asking you."
     ])],
     ["Live updates (no refresh needed)", bullets([
-      "The dashboard updates by itself when a student starts or submits a quiz, or when someone else (the Admin or another teacher) grades or reviews a test. The <b>Live</b> label at the top right shows it is connected.",
+      "The dashboard updates by itself when a student submits a quiz, or when someone else (the Admin or another teacher) grades or reviews a test. <i>Taking a quiz now</i> on the Overview is checked every 90 seconds. The <b>Live</b> label at the top right shows it is connected.",
       "Open dialogs and menus are never closed by an update: it waits until you close them.",
       "<i>Reconnecting…</i> means the internet connection dropped. The page catches up by itself when it is back."
     ])],
@@ -288,6 +297,8 @@ const KEYWORDS = {
   "Teacher workspaces and ownership": "workspace teacher tabs transfer ownership owner deleted teacher shared resources access management",
   "Restore a backup": "restore backup import not registered duplicate merge link repair missing records",
   "Allow or stop retakes": "retake again redo second attempt reattempt",
+  "Submit a quiz for a student": "submit stuck in progress could not submit send finish student",
+  "Daily database limit": "quota exceeded limit reads busy server error resource exhausted blaze spark plan",
   "Set a time limit (test duration)": "timer time limit duration minutes countdown timed clock auto submit",
   "Live Classroom Mode (projector)": "live classroom projector present teach whiteboard interactive class show answers fullscreen",
   "Act on many students at once (bulk)": "bulk select multiple many students tick checkbox select all register delete archive export print several",

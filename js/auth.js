@@ -9,7 +9,7 @@
 import {
   auth, db, doc, getDoc, getDocFromServer, signInAnonymously, signInWithEmailAndPassword, signOut,
   onAuthStateChanged, sendPasswordResetEmail, writeBatch, serverTimestamp, collection, addDoc,
-  updatePassword, reauthenticateWithCredential, EmailAuthProvider
+  updatePassword, reauthenticateWithCredential, EmailAuthProvider, clearLocalData
 } from "./firebase.js";
 import { session, setSession } from "./roles.js";
 
@@ -52,8 +52,9 @@ export async function teacherSignIn(login, password) {
   return cred.user;
 }
 
-export function teacherSignOut() {
-  return signOut(auth);
+export async function teacherSignOut() {
+  await signOut(auth);
+  await clearLocalData();
 }
 
 export function resetPassword(email) {

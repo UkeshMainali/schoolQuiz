@@ -1,28 +1,31 @@
 // Live updates for the dashboard: the page updates by itself when students
-// start or submit a quiz, or when someone else grades or reviews a record.
+// submit a quiz, or when someone else grades or reviews a record.
 //
-// Firestore charges one read per document a listener receives, so the
-// listeners here are kept small on purpose:
-//   - attempts that are IN PROGRESS (status == "in_progress"): a student who
-//     starts a quiz is "added", one who submits is "removed". Usually only a
-//     handful of documents, and only equality filters, so no extra index.
+// Firestore charges one read per document a listener receives, and the free
+// plan allows 50,000 reads a day, so the listeners here are kept small:
+//   - the 10 newest SUBMITTED attempts (orderBy submittedAt): a document is
+//     read only when a student submits (or a record is reviewed). Progress
+//     saves of students still answering are NOT read here (v3.6: that cost
+//     one read per save per open dashboard and used up the daily limit
+//     during a class test).
+//     Teachers need the composite index attempts (grade, section,
+//     submittedAt desc) from firestore.indexes.json; without it a count
+//     query per class is polled every 90 s instead.
 //   - Admin: the single newest result (gradedAt) and the single newest
 //     review (reviewedAt), one document each, to notice grading by teachers.
 //   - Teachers: one tiny "signal" document per class, live/{grade_section}.
 //     Whoever grades, reviews, archives or deletes records of a class
-//     touches it (one write per action, not per record), so a teacher's
-//     page updates when the Admin or a co-teacher changes their class.
-//     No index is needed for any of these.
+//     touches it (one write per action, not per record).
+// "Taking a quiz now" figures are count queries on the Overview (overview.js).
 // The views then re-read only what they show (see dashboard.js).
 //
 // Quizzes, settings, students and requests have their own listeners in
 // teacherState.js, students.js and requests.js.
 
-import { db, auth, doc, setDoc, serverTimestamp, collection, query, where, orderBy, limit, onSnapshot } from "./firebase.js";
+import { db, auth, doc, setDoc, serverTimestamp, collection, query, where, orderBy, limit, onSnapshot, getCountFromServer } from "./firebase.js";
 import { session, classPairs } from "./roles.js";
 
 export const live = {
-  inProgress: new Map(), // attemptId -> attempt data (students taking a quiz right now)
   status: "connecting",  // "connecting" | "live" | "offline"
   lastChangeAt: null
 };
@@ -32,7 +35,7 @@ const unsubs = [];
 let started = false;
 let offlineSources = new Set();
 
-/** fn(event): { type: "records", ids: [attemptId], why } | { type: "progress" } | { type: "status" } */
+/** fn(event): { type: "records", ids: [attemptId], why } | { type: "status" } */
 export function onLive(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit(event) {
   if (event.type === "records") live.lastChangeAt = new Date();
@@ -57,7 +60,7 @@ export function startLive() {
   if (!scopes.length) { live.status = "live"; emit({ type: "status" }); return; }
   scopes.forEach((sc, i) => {
     const classFilters = sc ? [where("grade", "==", sc.grade), where("section", "==", sc.section)] : [];
-    watchInProgress(`ip${i}`, classFilters);
+    watchSubmitted(`sub${i}`, classFilters, sc);
     if (sc) {
       watchSignal(sc);
     } else {
@@ -102,28 +105,45 @@ export function stopLive() {
   started = false;
 }
 
-function watchInProgress(source, classFilters) {
+/** The newest submissions: one read per new submission, not per progress save. */
+function watchSubmitted(source, classFilters, sc) {
   let first = true;
-  const q = query(collection(db, "attempts"), ...classFilters, where("status", "==", "in_progress"));
+  // "> 1970" leaves out attempts still in progress (submittedAt null) without another index.
+  const q = query(collection(db, "attempts"), ...classFilters, where("submittedAt", ">", new Date(0)), orderBy("submittedAt", "desc"), limit(10));
   unsubs.push(onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
     setOnline(source, snap.metadata.fromCache);
-    const ids = [];
-    snap.docChanges().forEach((ch) => {
-      const id = ch.doc.id;
-      if (ch.type === "removed") { live.inProgress.delete(id); ids.push(id); }
-      else {
-        if (ch.type === "added" && !live.inProgress.has(id)) ids.push(id);
-        live.inProgress.set(id, { id, ...ch.doc.data() });
-      }
-    });
-    if (first) { first = false; emit({ type: "progress" }); return; }
+    if (first) { first = false; return; }
     if (snap.metadata.hasPendingWrites) return;
+    const ids = snap.docChanges().filter((ch) => ch.type !== "removed").map((ch) => ch.doc.id);
     if (ids.length) emit({ type: "records", ids, why: "attempt" });
-    else if (snap.docChanges().length) emit({ type: "progress" });
   }, (err) => {
-    console.warn("Live updates (quizzes in progress) stopped:", err?.message || err);
+    if (err?.code === "failed-precondition" && sc) {
+      console.info(`Index missing for live submissions; checking every 90 s instead. ${err.message}`);
+      setOnline(source, false);
+      pollSubmitted(sc);
+      return;
+    }
+    console.warn("Live updates (submissions) stopped:", err?.message || err);
     setOnline(source, true);
   }));
+}
+
+/** Without the index: one count query per class every 90 s while the page is visible. */
+const POLL_MS = 90000;
+function pollSubmitted(sc) {
+  let last = null;
+  const q = query(collection(db, "attempts"), where("grade", "==", sc.grade), where("section", "==", sc.section), where("status", "==", "submitted"));
+  const tick = async () => {
+    if (document.hidden) return;
+    try {
+      const n = (await getCountFromServer(q)).data().count;
+      if (last !== null && n !== last) emit({ type: "records", ids: [`?_${sc.grade}_${sc.section}_?`], why: "attempt" });
+      last = n;
+    } catch (err) { console.info("Submission check failed", err?.code || err); }
+  };
+  tick();
+  const id = setInterval(tick, POLL_MS);
+  unsubs.push(() => clearInterval(id));
 }
 
 /** Listens to the newest document by `field` and reports when a new one (not written by me) arrives. */

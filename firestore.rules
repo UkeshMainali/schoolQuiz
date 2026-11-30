@@ -559,7 +559,11 @@ service cloud.firestore {
         // submitted by staff once its time and the grace period are over.
         // Only the status changes; the saved answers stay as they are.
         || ((isAdmin() || teaches(resource.data.grade, resource.data.section))
-          && staffSubmitExpired());
+          && staffSubmitExpired())
+        // v3.6: staff may submit any quiz still in progress for the student
+        // (e.g. the student could not send it). Only the status changes.
+        || ((isAdmin() || teaches(resource.data.grade, resource.data.section))
+          && staffSubmitNow());
 
       // Deleting is for the Admin. A teacher can only move an attempt aside
       // for a retake (see retakeMoved).
@@ -823,6 +827,16 @@ service cloud.firestore {
         && d.diff(old).affectedKeys().hasOnly(['status', 'submittedAt', 'autoSubmitted', 'submittedBy'])
         && d.status == 'submitted' && d.submittedAt == request.time
         && d.autoSubmitted == true && d.submittedBy == request.auth.uid;
+    }
+
+    function staffSubmitNow() {
+      let d = request.resource.data;
+      let old = resource.data;
+      return old.status == 'in_progress'
+        && old.get('previousAttempt', false) != true
+        && d.diff(old).affectedKeys().hasOnly(['status', 'submittedAt', 'staffSubmitted', 'submittedBy'])
+        && d.status == 'submitted' && d.submittedAt == request.time
+        && d.staffSubmitted == true && d.submittedBy == request.auth.uid;
     }
 
     function validAttemptUpdate() {
