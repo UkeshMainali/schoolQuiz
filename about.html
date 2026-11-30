@@ -69,11 +69,24 @@
       <a class="ab-scroll" href="#numbers" aria-label="Scroll down"><span></span></a>
     </section>
 
-    <!-- ============ RIBBONS ============ -->
-    <div class="ab-ribbons" aria-hidden="true">
-      <div class="ab-ribbon ab-ribbon-back"><div class="ab-track"><span>Be real ✦ One step better ✦ Every day ✦ Be real ✦ One step better ✦ Every day ✦ </span><span>Be real ✦ One step better ✦ Every day ✦ Be real ✦ One step better ✦ Every day ✦ </span></div></div>
-      <div class="ab-ribbon ab-ribbon-front"><div class="ab-track"><span>Quizzes ✓ Grading ✓ Live Classroom ✓ Time limits ✓ Analysis ✓ Student portal ✓ Sharing ✓ Reports ✓ </span><span>Quizzes ✓ Grading ✓ Live Classroom ✓ Time limits ✓ Analysis ✓ Student portal ✓ Sharing ✓ Reports ✓ </span></div></div>
-    </div>
+    <!-- ============ POP QUIZ ============ -->
+    <section class="ab-quiz" aria-label="Pop quiz">
+      <div class="ab-quiz-card ab-rv" data-quiz>
+        <div class="ab-quiz-top">
+          <span class="ab-q-tag"><i class="fa-solid fa-bolt" aria-hidden="true"></i>Pop quiz</span>
+          <span class="ab-q-marks">1 mark</span>
+        </div>
+        <div class="ab-q-bar"><span></span></div>
+        <h3 class="ab-q-text">Who built EES?</h3>
+        <div class="ab-q-opts" role="group" aria-label="Answers">
+          <button type="button" class="ab-q-opt" data-cursor=""><b>A</b><span>A big tech company</span><i class="ab-q-mark" aria-hidden="true"></i></button>
+          <button type="button" class="ab-q-opt" data-cursor=""><b>B</b><span>A team of 50 engineers</span><i class="ab-q-mark" aria-hidden="true"></i></button>
+          <button type="button" class="ab-q-opt" data-cursor=""><b>C</b><span>An AI, all by itself</span><i class="ab-q-mark" aria-hidden="true"></i></button>
+          <button type="button" class="ab-q-opt" data-cursor="" data-ok><b>D</b><span>One student, in 8 days</span><i class="ab-q-mark" aria-hidden="true"></i></button>
+        </div>
+        <div class="ab-q-result" aria-live="polite"></div>
+      </div>
+    </section>
 
     <!-- ============ BY THE NUMBERS ============ -->
     <section class="ab-numbers" id="numbers">

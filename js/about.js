@@ -180,9 +180,10 @@
     if (!useCursor) return;
     cur.classList.remove("is-hidden");
     const tgt = e.target.closest ? e.target.closest("[data-cursor], a, button") : null;
-    const text = tgt ? (tgt.dataset.cursor || (tgt.matches("a, button") ? "Open" : "")) : "";
+    const text = !tgt ? "" : tgt.hasAttribute("data-cursor") ? tgt.dataset.cursor : tgt.matches("a, button") ? "Open" : "";
     const isX = text === "X-ray";
     cur.classList.toggle("is-xray", isX);
+    cur.classList.toggle("is-dark", !!(e.target.closest && e.target.closest(".ab-numbers, .ab-close-inner")));
     cur.classList.toggle("is-label", !!text && !isX);
     if (text && !isX && label.textContent !== text) label.textContent = text;
   }, { passive: true });
@@ -194,8 +195,11 @@
   const marks = ["✓", "✓", "+1", "A+", "✓", "★", "100%", "✓"];
   const colors = ["#1A73E8", "#1e9e5a", "#f5a300", "#5b9dff"];
   addEventListener("click", (e) => {
-    if (reduce || e.detail === 0 || e.target.closest("a")) return;
-    const n = 9;
+    if (reduce || e.detail === 0 || e.target.closest("a, .ab-q-opt")) return;
+    burst(e.clientX, e.clientY);
+  });
+  function burst(x, y, n = 9) {
+    if (reduce) return;
     for (let i = 0; i < n; i++) {
       const s = document.createElement("span");
       s.className = "ab-burst";
@@ -205,14 +209,40 @@
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
       const d = 50 + Math.random() * 60;
       const rot = (Math.random() - 0.5) * 120;
-      const x = e.clientX, y = e.clientY;
       s.animate([
         { transform: `translate(${x}px, ${y}px) translate(-50%,-50%) scale(.4)`, opacity: 1 },
         { transform: `translate(${x + Math.cos(a) * d}px, ${y + Math.sin(a) * d}px) translate(-50%,-50%) rotate(${rot}deg)`, opacity: 1, offset: 0.6 },
         { transform: `translate(${x + Math.cos(a) * d * 1.2}px, ${y + Math.sin(a) * d * 1.2 + 30}px) translate(-50%,-50%) scale(.8) rotate(${rot * 1.4}deg)`, opacity: 0 },
       ], { duration: 900 + Math.random() * 300, easing: "cubic-bezier(.2,.7,.2,1)" }).onfinish = () => s.remove();
     }
-  });
+  }
+
+  /* ---------------- Pop quiz ---------------- */
+  const quiz = document.querySelector("[data-quiz]");
+  if (quiz) {
+    const res = quiz.querySelector(".ab-q-result");
+    let tries = 0;
+    quiz.querySelectorAll(".ab-q-opt").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        if (quiz.classList.contains("is-done") || opt.classList.contains("is-wrong")) return;
+        tries++;
+        if (opt.hasAttribute("data-ok")) {
+          quiz.classList.add("is-done");
+          opt.classList.add("is-right");
+          quiz.querySelectorAll(".ab-q-opt:not(.is-right)").forEach((o) => o.classList.add("is-out"));
+          const score = tries === 1 ? "100%" : tries === 2 ? "67%" : "33%";
+          res.className = "ab-q-result is-on";
+          res.innerHTML = '<i class="fa-solid fa-circle-check" aria-hidden="true"></i>Correct. Built by Ukesh Mainali.<span class="ab-q-score">' + score + "</span>";
+          const r = opt.getBoundingClientRect();
+          burst(r.left + r.width / 2, r.top + r.height / 2, 16);
+        } else {
+          opt.classList.add("is-wrong");
+          res.className = "ab-q-result is-on is-try";
+          res.innerHTML = '<i class="fa-solid fa-rotate-left" aria-hidden="true"></i>Try again';
+        }
+      });
+    });
+  }
 
   /* ---------------- Magnetic buttons ---------------- */
   if (finePointer && !reduce) {
