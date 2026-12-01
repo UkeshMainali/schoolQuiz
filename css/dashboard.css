@@ -1200,7 +1200,7 @@ th:last-child > .col-grip { right: 0; }
 .qfilter { flex: 1 1 150px; min-width: 112px; max-width: 200px; }
 .qfilter .cselect-button, .qfilter select { min-height: var(--control-sm); font-size: 0.875rem; }
 .qtoolbar-end { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: 0 0 auto; }
-@media (max-width: 1500px) { .qcount { display: none; } }
+@media (max-width: 1500px) { .quiz-table-card .qcount { display: none; } }
 .qcount { white-space: nowrap; margin-right: 4px; }
 .qtoolbar .qtab-actions:empty { display: none; }
 .qcols { display: inline-flex; align-items: center; gap: 6px; }
@@ -1245,3 +1245,79 @@ th:last-child > .col-grip { right: 0; }
 .notice-toast:not([hidden]) { animation: none; }
 .min-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 @media (max-width: 560px) { .min-time-fields { grid-template-columns: 1fr; } }
+
+/* Edit quiz dialog (v3.7): wide, two columns */
+.modal.modal-edit { max-width: 920px; padding: 0; display: flex; flex-direction: column; }
+.modal-edit .me-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.modal-edit .me-head h2 { margin: 0; }
+.me-close { background: none; border: none; font-size: 1.5rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.me-close:hover { background: var(--neutral-soft); color: var(--text); }
+.me-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; overflow-y: auto; }
+.me-col { padding: 20px 24px; min-width: 0; }
+.me-col + .me-col { border-left: 1px solid var(--border); background: var(--surface-2, #fafbfc); }
+.me-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+.me-col .field { margin: 0 0 16px; }
+.me-col .field:last-child { margin-bottom: 0; }
+.me-col textarea { resize: vertical; }
+.me-pass input { max-width: 220px; }
+.modal-edit .min-time-fields { gap: 0 14px; }
+.modal-edit [data-err] { margin: 0; padding: 0 24px; }
+.modal-edit [data-err]:not(:empty) { padding-top: 12px; }
+.modal-edit .actions { margin: 0; padding: 16px 24px; }
+@media (max-width: 760px) {
+  .me-grid { grid-template-columns: 1fr; }
+  .me-col + .me-col { border-left: none; border-top: 1px solid var(--border); }
+}
+
+/* Student record summary (v3.7): one quiet strip instead of coloured cards */
+.sr-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0; overflow: hidden; }
+.sr-stat { padding: 16px 20px; min-width: 0; }
+.sr-stat + .sr-stat { border-left: 1px solid var(--border); }
+.sr-stat-label { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.sr-stat-value { font-family: "Plus Jakarta Sans", var(--font); font-size: 1.5rem; font-weight: 750; color: var(--text); line-height: 1.25; margin-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sr-stat-value small { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+.sr-stat-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+.sr-stat.is-good .sr-stat-value { color: var(--success); }
+.sr-stat.is-low .sr-stat-value { color: var(--danger); }
+@media (max-width: 860px) {
+  .sr-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sr-stat:nth-child(4) { border-left: none; }
+  .sr-stat:nth-child(n+4) { border-top: 1px solid var(--border); }
+}
+@media (max-width: 480px) {
+  .sr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sr-stat:nth-child(4) { border-left: 1px solid var(--border); }
+  .sr-stat:nth-child(odd) { border-left: none; }
+  .sr-stat:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .sr-stat-value { font-size: 1.25rem; }
+}
+.me-grid { grid-template-columns: 1fr 1.12fr; }
+.modal-edit .duration-presets { gap: 5px; }
+.modal-edit .chip-btn { padding: 0 10px; height: 32px; }
+@media (max-width: 760px) { .me-grid { grid-template-columns: 1fr; } }
+
+/* One toolbar for every table page (v3.7): search on the left, unlabeled pickers, count and actions on the right */
+.qfilter-wide { flex-basis: 200px; max-width: 260px; }
+.qdates { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.qdates input { min-height: var(--control-sm); width: 140px; font-size: 0.875rem; }
+.qcheck { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 550; color: var(--text-2); cursor: pointer; white-space: nowrap; margin: 0; }
+.qtools { display: inline-flex; align-items: center; gap: 6px; }
+.qtoolbar-end .menu > summary { white-space: nowrap; }
+.qtoolbar .data-info:empty { display: none; }
+.sr-list-card:has(> [data-h="list"][hidden]) { display: none; }
+.sr-list-card > [data-h="list"] > .empty { padding: 28px 0 32px; }
+.summary-lazy { padding: 0; justify-content: flex-start; }
+@media (max-width: 640px) { .qdates { flex: 1 1 100%; } .qdates input { flex: 1 1 0; width: auto; } }
+.toolbar-card { padding: 14px 16px; }
+.toolbar-card .qtoolbar, .card-head + .qtoolbar { margin: 0 0 14px; }
+.toolbar-card .qtoolbar { margin: 0; }
+.qdates .cdate { width: 124px; }
+.qdates .cdate-button { min-height: var(--control-sm); font-size: 0.875rem; }
+.records-card .qcount { display: none; } /* the pager below shows the count */
+.records-card .qsearch { max-width: 240px; }
+.records-card .qfilter { max-width: 170px; }
+.records-card .qfilter-wide { max-width: 210px; }
+.qcols .hscroll-bar { display: none; } /* tables scroll sideways by themselves; fewer buttons in the toolbar */
+.sr-list-card .qsearch { max-width: 220px; }
+.sr-list-card .qfilter { max-width: 170px; }
+.sr-list-card .qfilter-wide { max-width: 210px; }

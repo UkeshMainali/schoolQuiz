@@ -224,7 +224,7 @@ class DateField {
 
   sync() {
     const d = parseIso(this.input.value);
-    this.label.textContent = d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Any date";
+    this.label.textContent = d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : (this.input.dataset.placeholder || "Any date");
     this.label.classList.toggle("is-placeholder", !d);
   }
 

@@ -61,12 +61,12 @@ export class CollabView {
       <div class="segmented" role="tablist" aria-label="Sharing views">
         ${this.views().map(([k, label]) => `<button type="button" role="tab" data-csub="${k}" aria-selected="${k === this.sub}">${label}</button>`).join("")}
       </div>
-      <div class="card filters-card collab-filters">
-        <div class="filters">
-          <label class="stack-field grow"><span>Search</span><input type="search" data-cf="search" placeholder="Tab or quiz name" value="${escapeHtml(this.filters.search)}"></label>
-          ${isAdmin() || this.sub === "activity" ? `<label class="stack-field"><span>Teacher</span><select data-cf="teacher"><option value="">Everyone</option>${staff.list.filter((t) => t.teacherId !== session.teacherId).map((t) => `<option value="${escapeHtml(t.teacherId)}"${t.teacherId === this.filters.teacher ? " selected" : ""}>${escapeHtml(t.name || t.username)}</option>`).join("")}</select></label>` : ""}
-          <label class="stack-field"><span>Type</span><select data-cf="type"><option value="">Tabs and quizzes</option><option value="tab"${this.filters.type === "tab" ? " selected" : ""}>Tabs</option><option value="quiz"${this.filters.type === "quiz" ? " selected" : ""}>Quizzes</option></select></label>
-          ${this.sub === "access" ? `<label class="stack-field"><span>Access</span><select data-cf="access"><option value="">Any access</option>${["Viewer", "Contributor", "Editor", "Manager", "Custom"].map((x) => `<option${this.filters.access === x ? " selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}
+      <div class="card toolbar-card collab-filters">
+        <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-cf="search" placeholder="Search" aria-label="Search tab or quiz name" value="${escapeHtml(this.filters.search)}"></label>
+          ${isAdmin() || this.sub === "activity" ? `<div class="qfilter"><select data-cf="teacher" aria-label="Teacher"><option value="">Everyone</option>${staff.list.filter((t) => t.teacherId !== session.teacherId).map((t) => `<option value="${escapeHtml(t.teacherId)}"${t.teacherId === this.filters.teacher ? " selected" : ""}>${escapeHtml(t.name || t.username)}</option>`).join("")}</select></div>` : ""}
+          <div class="qfilter"><select data-cf="type" aria-label="Type"><option value="">Tabs and quizzes</option><option value="tab"${this.filters.type === "tab" ? " selected" : ""}>Tabs</option><option value="quiz"${this.filters.type === "quiz" ? " selected" : ""}>Quizzes</option></select></div>
+          ${this.sub === "access" ? `<div class="qfilter"><select data-cf="access" aria-label="Access"><option value="">Any access</option>${["Viewer", "Contributor", "Editor", "Manager", "Custom"].map((x) => `<option${this.filters.access === x ? " selected" : ""}>${x}</option>`).join("")}</select></div>` : ""}
         </div>
       </div>
       <div data-c="view"></div>`;

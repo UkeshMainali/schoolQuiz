@@ -176,20 +176,20 @@ export class RequestsView {
     this.filter = isAdmin() ? "pending" : "";
     this.sort = { key: "created", dir: "desc" };
     this.el.innerHTML = `
-      ${isAdmin() ? "" : `<div class="card"><div class="card-head"><div><h2>Ask the Admin</h2></div>
-        <button type="button" class="btn btn-primary" data-r="new" data-icon="paper-plane">New request</button></div></div>`}
       <div class="card table-card">
-        <div class="card-head">
-          <div><h2>${isAdmin() ? "Teacher requests" : "My requests"}</h2><span class="muted small" data-r="count"></span></div>
-          <div class="filters inline-filters">
-            <select data-r="filter" aria-label="Status">
-              <option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="completed">Completed</option>
-            </select>
-            <button type="button" class="btn btn-small" data-r="refresh">Refresh</button>
+        <div class="qtoolbar">
+          <div class="qfilter"><select data-r="filter" aria-label="Status">
+            <option value="">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="completed">Completed</option>
+          </select></div>
+          <div class="qtoolbar-end">
+            <span class="muted small qcount" data-r="count"></span>
+            <span class="qcols" data-picker-slot="req-cols"></span>
+            <button type="button" class="btn btn-small btn-icon" data-r="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+            ${isAdmin() ? "" : '<button type="button" class="btn btn-small btn-primary" data-r="new" data-icon="paper-plane">New request</button>'}
           </div>
         </div>
         <div class="table-wrap">
-          <table class="data-table requests-table">
+          <table class="data-table requests-table" data-picker-slot="req-cols">
             <thead><tr>
               <th data-sort="created">Submitted</th>${isAdmin() ? '<th data-sort="teacher">Teacher</th>' : ""}<th data-sort="type">Request</th>
               <th data-sort="student">Student / records</th><th>Reason</th><th data-sort="status">Status</th><th class="actions-col">Actions</th>

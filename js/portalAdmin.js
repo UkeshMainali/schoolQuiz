@@ -86,20 +86,19 @@ export class PortalAdmin {
 
       <div class="card table-card" data-collapse="portal:assessments">
         <div class="card-head"><div><h2>Individual assessments</h2></div></div>
-        <div class="filters">
-          <label class="stack-field grow"><span>Search</span><input type="search" data-pq="search" placeholder="Quiz title" value="${escapeHtml(this.quizFilter.search)}"></label>
-          <label class="stack-field"><span>Grade</span><select data-pq="grade"><option value="">All grades</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.quizFilter.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></label>
+        <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-pq="search" placeholder="Search" aria-label="Search quiz title" value="${escapeHtml(this.quizFilter.search)}"></label>
+          <div class="qfilter"><select data-pq="grade" aria-label="Grade"><option value="">All grades</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.quizFilter.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></div>
         </div>
         <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Quiz</th><th>Tab</th><th>Grade</th><th>Students see it</th><th>Setting</th></tr></thead><tbody data-p="quizzes"></tbody></table></div>
       </div>
 
       <div class="card table-card" data-collapse="portal:codes">
         <div class="card-head"><div><h2>Access codes</h2></div></div>
-        <div class="filters">
-          <label class="stack-field"><span>Grade</span><select data-pc="grade"><option value="">Choose…</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.cls.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></label>
-          <label class="stack-field"><span>Section</span><select data-pc="section"><option value="">All sections</option>${(this.cls.grade ? sectionsFor(teacher.settings, this.cls.grade) : []).map((s) => `<option value="${escapeHtml(s)}"${s === this.cls.section ? " selected" : ""}>Section ${escapeHtml(s)}</option>`).join("")}</select></label>
-          <span class="grow"></span>
-          <button type="button" class="btn" data-p="publish" data-icon="rotate">Publish latest results now</button>
+        <div class="qtoolbar">
+          <div class="qfilter"><select data-pc="grade" aria-label="Grade"><option value="">Choose a grade</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.cls.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></div>
+          <div class="qfilter"><select data-pc="section" aria-label="Section"><option value="">All sections</option>${(this.cls.grade ? sectionsFor(teacher.settings, this.cls.grade) : []).map((s) => `<option value="${escapeHtml(s)}"${s === this.cls.section ? " selected" : ""}>Section ${escapeHtml(s)}</option>`).join("")}</select></div>
+          <div class="qtoolbar-end"><button type="button" class="btn btn-small" data-p="publish" data-icon="rotate">Publish latest results now</button></div>
         </div>
         <div data-p="codes"></div>
       </div>

@@ -15,16 +15,17 @@ export class AnalyticsView {
     this.el = container;
     this.cache = new Map(); // scope key -> rows (avoids re-reading when only dates change)
     this.el.innerHTML = `
-      <div class="card filters-card">
-        <div class="filters analytics-filters">
-          <label class="stack-field"><span>Grade</span><select data-f="grade"></select></label>
-          <label class="stack-field"><span>Section</span><select data-f="section"></select></label>
-          <label class="stack-field"><span>Quiz</span><select data-f="quiz"></select></label>
-          <label class="stack-field date-field"><span>Submitted from</span><input type="date" data-f="from"></label>
-          <label class="stack-field date-field"><span>To</span><input type="date" data-f="to"></label>
-          <button type="button" class="btn" data-act="reload">Refresh</button>
+      <div class="card toolbar-card">
+        <div class="qtoolbar">
+          <div class="qfilter"><select data-f="grade" aria-label="Grade"></select></div>
+          <div class="qfilter"><select data-f="section" aria-label="Section"></select></div>
+          <div class="qfilter qfilter-wide"><select data-f="quiz" aria-label="Quiz"></select></div>
+          <div class="qdates"><input type="date" data-f="from" aria-label="Submitted from" title="Submitted from" data-placeholder="From"><span aria-hidden="true">–</span><input type="date" data-f="to" aria-label="Submitted to" title="Submitted to" data-placeholder="To"></div>
+          <div class="qtoolbar-end">
+            <span class="small muted qcount" data-info></span>
+            <button type="button" class="btn btn-small btn-icon" data-act="reload" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+          </div>
         </div>
-        <p class="small muted" data-info></p>
       </div>
       <div data-out></div>`;
     this.$ = (s) => this.el.querySelector(s);
@@ -140,9 +141,8 @@ export class AnalyticsView {
     const rows = this.filteredRows();
     const scope = this.scope();
     const graded = countable(rows);
-    this.$("[data-info]").textContent = `${pluralize(rows.length, "record")} in this selection, ${graded.length} graded and counted.` +
-      (this.capped ? ` Only the first ${MAX_RECORDS} records were loaded; narrow the filters for exact figures.` : "") +
-      "";
+    this.$("[data-info]").textContent = pluralize(rows.length, "record") + (this.capped ? ` (first ${MAX_RECORDS} only)` : "");
+    this.$("[data-info]").title = `${graded.length} graded and counted`;
     if (!rows.length) { this.$("[data-out]").innerHTML = '<div class="card empty">No records for this selection.</div>'; return; }
 
     const o = overview(rows);

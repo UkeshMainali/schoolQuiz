@@ -115,8 +115,8 @@ function readDuration(root) {
 function minTimeFieldsHtml(quiz) {
   const m = quizMinTime(quiz), s = quizMinQuestionSec(quiz);
   return `<div class="min-time-fields">
-    <div class="field"><label for="mtMin">Earliest submit (minutes)</label><input type="number" id="mtMin" data-mt-min min="0" max="${MAX_DURATION_MIN}" step="1" inputmode="numeric" value="${m || ""}" placeholder="Any time"></div>
-    <div class="field"><label for="mtQ">Time on each question (seconds)</label><input type="number" id="mtQ" data-mt-q min="0" max="${MAX_MIN_QUESTION_SEC}" step="1" inputmode="numeric" value="${s || ""}" placeholder="None"></div>
+    <div class="field"><label for="mtMin">Earliest submit (min)</label><input type="number" id="mtMin" data-mt-min min="0" max="${MAX_DURATION_MIN}" step="1" inputmode="numeric" value="${m || ""}" placeholder="Any time"></div>
+    <div class="field"><label for="mtQ">Each question (sec)</label><input type="number" id="mtQ" data-mt-q min="0" max="${MAX_MIN_QUESTION_SEC}" step="1" inputmode="numeric" value="${s || ""}" placeholder="None"></div>
   </div>`;
 }
 
@@ -397,10 +397,11 @@ export class QuizAdmin {
     const me = session.teacherId;
     const mine = teacher.categories.filter((c) => c.ownerId === me);
     const others = teacher.categories.filter((c) => c.ownerId !== me);
-    const btn = (id, name, extra = "", icon = "") => {
+    // v3.7: no counts on the tabs (the toolbar shows the count of the open tab).
+    const btn = (id, name, extra = "", icon = "", title = "") => {
       const on = id === this.tab;
-      return `<button type="button" role="tab" class="qtab${on ? " active" : ""}${extra}" data-tab-id="${escapeHtml(id)}" aria-selected="${on}" tabindex="${on ? 0 : -1}">
-        ${icon}<span class="qtab-name">${escapeHtml(name)}</span><span class="chip-count">${counts.get(id) || 0}</span></button>`;
+      return `<button type="button" role="tab" class="qtab${on ? " active" : ""}${extra}" data-tab-id="${escapeHtml(id)}" aria-selected="${on}" tabindex="${on ? 0 : -1}" title="${escapeHtml(title || `${counts.get(id) || 0} quizzes`)}">
+        ${icon}<span class="qtab-name">${escapeHtml(name)}</span></button>`;
     };
     const shareIcon = '<i class="fa-solid fa-user-group qtab-icon" aria-hidden="true"></i>';
     let html = btn(ALL, "All quizzes") + mine.map((c) => btn(c.id, c.name, Object.keys(c.shares || {}).length ? " is-shared-out" : "", Object.keys(c.shares || {}).length ? shareIcon : "")).join("");
@@ -408,11 +409,11 @@ export class QuizAdmin {
     if (isAdmin()) {
       // Teachers' tabs: a menu grouped by teacher, plus the open one in the row.
       const cur = others.find((c) => c.id === this.tab);
-      if (cur) html += `<span class="qtabs-sep" aria-hidden="true"></span>${btn(cur.id, cur.name, " is-teacher", `<span class="qtab-owner">${escapeHtml(cur.ownerName || "Teacher")}</span>`)}`;
+      if (cur) html += `<span class="qtabs-sep" aria-hidden="true"></span>${btn(cur.id, cur.name, " is-teacher", "", `${cur.ownerName || "Teacher"} · ${counts.get(cur.id) || 0} quizzes`)}`;
       if (others.length) {
         const byOwner = new Map();
         others.forEach((c) => { const k = c.ownerName || "Teacher"; if (!byOwner.has(k)) byOwner.set(k, []); byOwner.get(k).push(c); });
-        extra = `<details class="menu menu-right teacher-tabs-menu"><summary class="btn btn-small" data-icon="users">Teacher tabs <span class="chip-count">${others.length}</span></summary>
+        extra = `<details class="menu menu-right teacher-tabs-menu"><summary class="btn btn-small" data-icon="users">Teacher tabs</summary>
           <div class="menu-list">${[...byOwner.entries()].map(([owner, list]) => `<div class="menu-label">${escapeHtml(owner)}</div>${list.map((c) => `<button type="button" data-tab-id="${escapeHtml(c.id)}" data-icon="folder">${escapeHtml(c.name)} <span class="muted small">${counts.get(c.id) || 0}</span></button>`).join("")}`).join("")}</div></details>`;
       }
     } else {
@@ -1443,19 +1444,27 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
   backdrop.innerHTML = `
-    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="eqTitle" novalidate>
-      <h2 id="eqTitle">Edit quiz details</h2>
-      <div class="field"><label for="eqName">Title</label><input type="text" id="eqName" maxlength="120" required></div>
-      ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
-        <select id="eqGrade">${grades.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join("")}${quiz.grade ? "" : '<option value="">Any grade (older quiz)</option>'}</select>
-        </div>
-      <div class="field"><span class="label">Sections</span><div class="class-secs" id="eqSecs"></div></div>`}
-      <div class="field"><label for="eqDesc">Information for students (optional)</label><textarea id="eqDesc" rows="3" maxlength="500"></textarea></div>
-      <div class="field"><label for="eqPass">Pass mark % (leave empty for the school default, ${escapeHtml(defaultPass)}%)</label><input type="number" id="eqPass" min="1" max="100"></div>
-      <div class="field"><label for="eqDuration">Test duration</label>${durationFieldHtml("eqDuration", quizDuration(quiz))}
-        </div>
-      ${minTimeFieldsHtml(quiz)}
-
+    <form class="modal modal-edit" role="dialog" aria-modal="true" aria-labelledby="eqTitle" novalidate>
+      <div class="me-head">
+        <h2 id="eqTitle">Edit quiz</h2>
+        <button type="button" class="me-close" data-cancel aria-label="Close">×</button>
+      </div>
+      <div class="me-grid">
+        <section class="me-col">
+          <h3 class="me-title">Details</h3>
+          <div class="field"><label for="eqName">Title</label><input type="text" id="eqName" maxlength="120" required></div>
+          ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
+            <select id="eqGrade">${grades.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join("")}${quiz.grade ? "" : '<option value="">Any grade (older quiz)</option>'}</select></div>
+          <div class="field"><span class="label">Sections</span><div class="class-secs" id="eqSecs"></div></div>`}
+          <div class="field"><label for="eqDesc">Note for students</label><textarea id="eqDesc" rows="3" maxlength="500" placeholder="Optional"></textarea></div>
+        </section>
+        <section class="me-col">
+          <h3 class="me-title">Timing and marks</h3>
+          <div class="field"><label for="eqDuration">Test duration</label>${durationFieldHtml("eqDuration", quizDuration(quiz))}</div>
+          ${minTimeFieldsHtml(quiz)}
+          <div class="field me-pass"><label for="eqPass">Pass mark (%)</label><input type="number" id="eqPass" min="1" max="100" placeholder="School default (${escapeHtml(defaultPass)}%)"></div>
+        </section>
+      </div>
       <p class="small error-text" data-err></p>
       <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
     </form>`;
@@ -1489,7 +1498,7 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
     const done = (v) => { document.removeEventListener("keydown", onKey); backdrop.remove(); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") done(null); };
     document.addEventListener("keydown", onKey);
-    q("[data-cancel]").addEventListener("click", () => done(null));
+    backdrop.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => done(null)));
     f.addEventListener("submit", (e) => {
       e.preventDefault();
       const title = q("#eqName").value.trim();

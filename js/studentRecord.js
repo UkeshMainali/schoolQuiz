@@ -81,20 +81,24 @@ export class StudentRecordView {
     this.scope = { grade: saved.grade || "", section: saved.section || "", archive: isAdmin() && saved.archive !== false };
     this.el.innerHTML = `
       <div data-h="setup"></div>
-      <div class="card filters-card">
-        <div class="filters">
-          <label class="stack-field"><span>Grade</span><select data-h="grade"></select></label>
-          <label class="stack-field"><span>Section</span><select data-h="section"></select></label>
-          <label class="stack-field"><span>Submitted</span><select data-h="fsub"><option value="">Any</option></select></label>
-          <label class="stack-field"><span>Show</span><select data-h="fshow"></select></label>
-          <label class="stack-field grow"><span>Search</span><input type="search" data-h="search" placeholder="Name or roll no."></label>
-          ${isAdmin() ? '<label class="check inline"><input type="checkbox" data-h="archive"> Include archived</label>' : ""}
-          <button type="button" class="btn" data-h="refresh">Refresh</button>
-          <button type="button" class="btn btn-ghost" data-h="fclear" hidden>Clear</button>
-          ${isAdmin() ? '<button type="button" class="btn btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
+      <div class="card table-card sr-list-card">
+        <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-h="search" placeholder="Search" aria-label="Search by name or roll number"></label>
+          <div class="qfilter"><select data-h="grade" aria-label="Grade"></select></div>
+          <div class="qfilter"><select data-h="section" aria-label="Section"></select></div>
+          <div class="qfilter"><select data-h="fsub" aria-label="Quizzes submitted"><option value="">Submitted: any</option></select></div>
+          <div class="qfilter qfilter-wide"><select data-h="fshow" aria-label="Show">${SHOW_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></div>
+          ${isAdmin() ? '<label class="qcheck"><input type="checkbox" data-h="archive"> Archived</label>' : ""}
+          <button type="button" class="btn btn-small btn-ghost" data-h="fclear" hidden>Clear</button>
+          <div class="qtoolbar-end">
+            <span class="qtools" data-h="tools"></span>
+            <span class="qcols" data-picker-slot="stu-cols"></span>
+            <button type="button" class="btn btn-small btn-icon" data-h="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+            ${isAdmin() ? '<button type="button" class="btn btn-small btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
+          </div>
         </div>
+        <div data-h="list"></div>
       </div>
-      <div data-h="list"></div>
       <div data-h="detail" hidden></div>`;
     this.$ = (k) => this.el.querySelector(`[data-h="${k}"]`);
     this.$("grade").addEventListener("change", () => { this.scope.grade = this.$("grade").value; this.scope.section = ""; this.fillSections(); this.load(); });
@@ -470,8 +474,8 @@ export class StudentRecordView {
     const fsub = this.$("fsub"), fshow = this.$("fshow");
     const max = Math.max(3, ...this.groups.map((g) => g.assignedCount));
     const subVal = fsub.value;
-    fsub.innerHTML = '<option value="">Any</option>' + Array.from({ length: max + 1 }, (_, n) =>
-      `<option value="${n}">${n === 0 ? "None" : pluralize(n, "quiz", "quizzes")}</option>`).join("");
+    fsub.innerHTML = '<option value="">Submitted: any</option>' + Array.from({ length: max + 1 }, (_, n) =>
+      `<option value="${n}">Submitted: ${n === 0 ? "none" : n}</option>`).join("");
     fsub.value = Number(subVal) <= max ? subVal : "";
     const showVal = fshow.value;
     const quizzes = [...(this.scopeQuizzes || new Map()).values()]
@@ -493,33 +497,27 @@ export class StudentRecordView {
     const pageAll = pageList.length > 0 && pageList.every((g) => this.selected.has(g.key));
     const box = this.$("list");
     if (!this.groups.length) {
-      box.innerHTML = `<div class="card empty">No students in ${escapeHtml(this.scopeText())} yet.${isAdmin() ? " Students are added when they register on the student page, or press Add student." : ""}</div>`;
+      box.innerHTML = `<div class="empty">No students in ${escapeHtml(this.scopeText())} yet.</div>`;
+      this.$("tools").innerHTML = "";
       return;
     }
     const adminTools = isAdmin() ? `
-      <details class="menu">
-        <summary class="btn btn-small">Print</summary>
+      <details class="menu menu-right">
+        <summary class="btn btn-small">More</summary>
         <div class="menu-list">
-          <button type="button" data-act="print-list">Records of the students shown</button>
+          <div class="menu-label">Print (students shown)</div>
+          <button type="button" data-act="print-list">Records</button>
           <button type="button" data-act="print-list-answers">Records with answers</button>
-        </div>
-      </details>
-      <details class="menu">
-        <summary class="btn btn-small">Export</summary>
-        <div class="menu-list">
+          <div class="menu-label">Export (students shown)</div>
           <button type="button" data-act="export-students">Student list (CSV)</button>
-          <button type="button" data-act="export-list">Quiz records of the students shown (CSV)</button>
+          <button type="button" data-act="export-list">Quiz records (CSV)</button>
         </div>
       </details>` : "";
+    this.$("tools").innerHTML = `<span class="small muted qcount">${pluralize(list.length, "student")}${list.length !== this.groups.length ? ` of ${this.groups.length}` : ""}${this.capped ? " (first 3,000 records only: choose a section)" : ""}</span>${adminTools}`;
     box.innerHTML = `
-      <div class="card table-card">
-        <div class="table-head">
-          <span class="small muted">${pluralize(list.length, "student")}${list.length !== this.groups.length ? ` of ${this.groups.length}` : ""}${this.capped ? " (first 3,000 records only: choose a section)" : ""}</span>
-          <div class="table-actions">${adminTools}</div>
-        </div>
         ${bulk ? this.bulkBarHtml(list) : ""}
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table" data-picker-slot="stu-cols">
             <thead><tr>${bulk ? `<th class="sel-col"><input type="checkbox" data-sel-page aria-label="Select all students on this page"${pageAll ? " checked" : ""}></th>` : ""}<th data-sort="name">Student</th><th data-sort="rollNum" class="num">Roll</th><th data-sort="grade">Grade</th><th data-sort="section">Section</th><th data-sort="attempted" class="num" title="Submitted / assigned">Quizzes</th><th data-sort="counted" class="num" title="Graded, not declined, latest attempt per quiz">Counted</th><th data-sort="overall" class="num" title="Total marks ÷ total possible">Overall</th><th data-sort="average" class="num" title="Mean of quiz percentages">Average</th><th data-sort="latestMs">Last submitted</th><th class="actions-col"></th></tr></thead>
             <tbody>${pageList.map((g) => {
               const other = g.names.filter((n) => n !== g.name);
@@ -542,8 +540,7 @@ export class StudentRecordView {
             }).join("") || `<tr><td colspan="${bulk ? 11 : 10}" class="empty">No student matches these filters.</td></tr>`}</tbody>
           </table>
         </div>
-        ${pagerHtml({ page: this.listPage, size: this.listSize, total: list.length, label: "students", sizeKey: "students" })}
-      </div>`;
+        ${pagerHtml({ page: this.listPage, size: this.listSize, total: list.length, label: "students", sizeKey: "students" })}`;
     paintSortHeaders(box.querySelector("table"), this.sort);
     const pageBox = box.querySelector("[data-sel-page]");
     if (pageBox) pageBox.indeterminate = !pageAll && pageList.some((g) => this.selected.has(g.key));
@@ -824,11 +821,12 @@ export class StudentRecordView {
     const gradeAll = toGrade ? `<button type="button" class="btn btn-success" data-act="grade-student" data-icon="clipboard-check">Grade ${toGrade === 1 ? "1 test" : `${toGrade} tests`}</button>` : "";
     const counted = rows.filter((r) => perf.countedIds.has(r.id));
     const passedN = counted.filter((r) => r.passed === true).length;
-    const failedN = counted.filter((r) => r.passed === false).length;
     const inProgress = rows.filter((r) => r.grading === "in_progress").length;
     const initials = String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") || "?";
     const tone = (p) => (p === null || p === undefined ? "" : p >= pass ? "is-good" : "is-low");
     const meter = (p) => (p === null || p === undefined ? "" : `<span class="sr-meter ${tone(p)}" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, p))}%"></span></span>`);
+    const stat = (label, value, sub = "", title = "", cls = "") => `
+        <div class="sr-stat ${cls}" title="${escapeHtml(title)}"><div class="sr-stat-label">${label}</div><div class="sr-stat-value">${value}</div>${sub ? `<div class="sr-stat-sub">${sub}</div>` : ""}</div>`;
     const kpi = (icon, color, label, value, sub = "", extra = "") => `
         <div class="sr-kpi sr-kpi-${color}">
           <span class="sr-kpi-icon" aria-hidden="true"><i class="fa-solid fa-${icon}"></i></span>
@@ -875,12 +873,12 @@ export class StudentRecordView {
         </div>
       </section>
 
-      <section class="sr-kpis" aria-label="Performance">
-        ${kpi("file-lines", "blue", "Quizzes attempted", perf.attempted, inProgress ? `${inProgress} in progress` : (perf.attempted ? `${perf.counted} counted` : "None yet"))}
-        ${kpi("star", "amber", "Marks", perf.counted ? `${perf.obtained}<small> / ${perf.possible}</small>` : "—", perf.counted ? `${perf.finalized} accepted, ${perf.pending} pending review` : "No graded tests yet")}
-        ${kpi("bullseye", perf.overallPercent === null ? "slate" : perf.overallPercent >= pass ? "green" : "red", "Overall", fmt(perf.overallPercent, "%"), "Total marks ÷ possible", meter(perf.overallPercent))}
-        ${kpi("chart-line", "violet", "Average", fmt(perf.averagePercent, "%"), "Mean of quiz percentages", meter(perf.averagePercent))}
-        ${kpi("trophy", "teal", "Passed", perf.counted ? `${passedN}<small> / ${perf.counted}</small>` : "—", perf.counted ? `${failedN} failed · pass mark ${pass}%` : `Pass mark ${pass}%`)}
+      <section class="card sr-stats" aria-label="Performance">
+        ${stat("Quizzes", perf.attempted, inProgress ? `${inProgress} in progress` : "", "Quizzes attempted")}
+        ${stat("Marks", perf.counted ? `${perf.obtained}<small> / ${perf.possible}</small>` : "—", perf.pending ? `${perf.pending} pending review` : "", "Marks of the counted quizzes")}
+        ${stat("Overall", fmt(perf.overallPercent, "%"), "", "Total marks ÷ total possible", tone(perf.overallPercent))}
+        ${stat("Average", fmt(perf.averagePercent, "%"), "", "Mean of the quiz percentages", tone(perf.averagePercent))}
+        ${stat("Passed", perf.counted ? `${passedN}<small> / ${perf.counted}</small>` : "—", "", `Pass mark ${pass}%`)}
       </section>
 
       <section class="card table-card sr-history">

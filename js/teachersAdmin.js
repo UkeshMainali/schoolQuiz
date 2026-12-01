@@ -93,15 +93,17 @@ export class TeachersAdmin {
       </div>
 
       <div class="card table-card">
-        <div class="card-head">
-          <div><h2>Teachers</h2><span class="muted small" data-t="count"></span></div>
-          <div class="filters inline-filters">
-            <input type="search" data-t="search" placeholder="Search name or username" aria-label="Search teachers">
-            <button type="button" class="btn btn-small" data-t="refresh">Refresh</button>
+        <div class="card-head"><div><h2>Teachers</h2></div></div>
+        <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-t="search" placeholder="Search" aria-label="Search teachers by name or username"></label>
+          <div class="qtoolbar-end">
+            <span class="muted small qcount" data-t="count"></span>
+            <span class="qcols" data-picker-slot="tch-cols"></span>
+            <button type="button" class="btn btn-small btn-icon" data-t="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
           </div>
         </div>
         <div class="table-wrap">
-          <table class="data-table teacher-table">
+          <table class="data-table teacher-table" data-picker-slot="tch-cols">
             <thead><tr>
               <th data-sort="name">Teacher</th><th data-sort="username">Username</th><th data-sort="classes">Grades and sections</th>
               <th data-sort="status">Status</th><th data-sort="created">Created</th><th class="actions-col">Actions</th>

@@ -981,9 +981,15 @@ Tests: 26 new browser checks with 200 students (`e2e37.mjs`, `seed37.mjs`); the 
 
 Students were clicking random answers and submitting within seconds. Each quiz now has two optional settings, in **Edit** and in the bulk **Set timing…** (formerly *Set duration…*):
 
-- **Earliest submit (minutes):** Submit stays locked until this long after the student pressed **Begin**. The review page shows "You can submit in m:ss". Reloading the page does not reset it. It must be shorter than the test duration; a timed quiz is still submitted automatically when its time runs out.
-- **Time on each question (seconds):** each new question must stay on screen this long before **Next**, **Review and submit**, or a question not seen yet can be opened (the buttons count down). Going back to questions already seen is always allowed.
+- **Earliest submit (min):** Submit stays locked until this long after the student pressed **Begin**. The review page shows "You can submit in m:ss". Reloading the page does not reset it. It must be shorter than the test duration; a timed quiz is still submitted automatically when its time runs out.
+- **Each question (sec):** each new question must stay on screen this long before **Next**, **Review and submit**, or a question not seen yet can be opened (the buttons count down). Going back to questions already seen is always allowed.
 
 Stored as `quizzes/{id}.minTimeMin` and `minQuestionSec`. It is checked in the student's browser, so no rules change is needed and it applies at once, also to attempts already started. (A student who knows the browser's developer tools could get around it; the time limit, by contrast, is enforced by the server.)
 
 Tests: 18 browser checks (`e2e37b.mjs`).
+
+### Design touch-ups (also 3.7)
+
+- **Edit quiz** is now a wide two-column dialog (Details | Timing and marks) that fits without scrolling on a normal screen, and stacks on phones.
+- **Student record summary** is one plain strip (Quizzes, Marks, Overall, Average, Passed) instead of five coloured cards; explanations moved to Help (*View student records*) and to tooltips.
+- **One toolbar everywhere.** Results, Archive, Student record, Analysis, Sharing, Requests, Teachers, the portal tables and Quizzes now use the same row: search on the left, unlabeled pickers (their first option says what they are: "All grades", "Submitted: any"), then count, columns, refresh and a **More** menu on the right. Print and Export moved into **More** on Results and Student record. Results' grade and section are pickers instead of chips, and their per-grade counts are no longer read (fewer reads). Quiz tabs no longer show counts or owner names (hover a tab for them), and the columns button has no "7/13" count.

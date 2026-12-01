@@ -80,9 +80,9 @@ const TEACHER = [
       "A changed time limit applies to attempts started afterwards. If a student closed the quiz and never came back, open the ⋯ menu of that record and press <b>Submit (time is up)</b>."
     ])],
     ["Stop students rushing (minimum time)", bullets([
-      "In <b>Edit</b> (or tick quizzes and press <b>Set timing…</b>), set <b>Earliest submit</b> in minutes and/or <b>Time on each question</b> in seconds. Leave a box empty for none.",
+      "In <b>Edit</b> (or tick quizzes and press <b>Set timing…</b>), set <b>Earliest submit</b> in minutes and/or <b>Each question</b> in seconds. Leave a box empty for none.",
       "<b>Earliest submit</b>: the Submit button stays locked until that many minutes after the student pressed Begin. The review page shows the time left.",
-      "<b>Time on each question</b>: a new question must stay on screen that long before Next (or a question not seen yet) unlocks. Going back to earlier questions is always allowed.",
+      "<b>Each question</b>: a new question must stay on screen that long before Next (or a question not seen yet) unlocks. Going back to earlier questions is always allowed.",
       "Earliest submit must be shorter than the test duration. When the time limit runs out, the quiz is still submitted automatically.",
       "It is checked in the student's browser and applies at once, also to quizzes already started."
     ])],
@@ -143,7 +143,8 @@ const TEACHER = [
     ["View student records", bullets([
       "<b>Student record</b> lists the registered students of your classes with their overall results.",
       "Open a student to see every quiz they took, even under a different name.",
-      "Names come from the student records, so a name corrected by the Admin shows everywhere."
+      "Names come from the student records, so a name corrected by the Admin shows everywhere.",
+      "The summary on a student's page: <b>Quizzes</b> attempted; <b>Marks</b> of the counted quizzes (graded, not declined, latest attempt of each quiz); <b>Overall</b> = total marks ÷ total possible; <b>Average</b> = mean of the quiz percentages; <b>Passed</b> = counted quizzes at or above the pass mark. Green means at or above the pass mark, red below."
     ])],
     ["Ask the Admin for help (requests)", bullets([
       "You cannot change student names, delete records, print or export records yourself. Grading and viewing answers need no request.",
