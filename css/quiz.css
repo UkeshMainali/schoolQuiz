@@ -152,3 +152,7 @@ body.timed .quiz-top { padding-right: 168px; }
 .time-up-modal .actions:has(> [hidden]:only-child) { display: none; }
 .rules-list .timed-rule { color: var(--text); background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: var(--radius-sm); padding: 8px 12px; margin-left: -20px; list-style: none; }
 .quiz-item-time { display: inline-flex; align-items: center; gap: 5px; color: var(--primary); font-weight: 600; }
+
+/* Minimum time (v3.7): a locked Next / Review button shakes when pressed */
+.wait-flash { animation: wait-shake 0.35s ease; }
+@keyframes wait-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }

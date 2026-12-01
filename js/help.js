@@ -53,7 +53,7 @@ const TEACHER = [
       "The <b>Sharing</b> page lists what is shared with you, what you shared, and recent changes."
     ])],
     ["Act on many quizzes at once (bulk)", bullets([
-      "Tick quizzes on <b>Quizzes</b> (the header box ticks the whole page). A bar appears with <b>Move to tab…, Open, Close, Set duration…</b> and, under <b>More</b>, <b>Archive, Unarchive, Share</b> and <b>Delete…</b>.",
+      "Tick quizzes on <b>Quizzes</b> (the header box ticks the whole page). A bar appears with <b>Move to tab…, Open, Close, Set timing…</b> and, under <b>More</b>, <b>Archive, Unarchive, Share</b> and <b>Delete…</b>.",
       "A number on a button means only that many of the ticked quizzes allow the action for you. The others are left as they are and the message says so.",
       "<b>Share</b> works for teachers too, for quizzes they may share."
     ])],
@@ -78,6 +78,13 @@ const TEACHER = [
       "The timer starts when the student presses <b>Begin</b>, not on the instructions page. Refreshing or reopening the quiz never gives extra time.",
       "When the time is up, the quiz is submitted automatically, also with unanswered questions.",
       "A changed time limit applies to attempts started afterwards. If a student closed the quiz and never came back, open the ⋯ menu of that record and press <b>Submit (time is up)</b>."
+    ])],
+    ["Stop students rushing (minimum time)", bullets([
+      "In <b>Edit</b> (or tick quizzes and press <b>Set timing…</b>), set <b>Earliest submit</b> in minutes and/or <b>Time on each question</b> in seconds. Leave a box empty for none.",
+      "<b>Earliest submit</b>: the Submit button stays locked until that many minutes after the student pressed Begin. The review page shows the time left.",
+      "<b>Time on each question</b>: a new question must stay on screen that long before Next (or a question not seen yet) unlocks. Going back to earlier questions is always allowed.",
+      "Earliest submit must be shorter than the test duration. When the time limit runs out, the quiz is still submitted automatically.",
+      "It is checked in the student's browser and applies at once, also to quizzes already started."
     ])],
     ["Live Classroom Mode (projector)", bullets([
       "On <b>Quizzes</b>, press <b>Start Live Classroom</b> and choose a quiz, or press <b>Live</b> on a quiz row.",
@@ -311,6 +318,7 @@ const KEYWORDS = {
   "Submit a quiz for a student": "submit stuck in progress could not submit send finish student",
   "Find students with filters": "filter find submitted missing not submitted two quizzes failed section incomplete pending",
   "Select or change many records at once": "select all selection more than 150 pages decline all failed accept all bulk progress",
+  "Stop students rushing (minimum time)": "minimum time rush quick fast random submit early earliest per question seconds next locked wait",
   "Daily database limit": "quota exceeded limit reads busy server error resource exhausted blaze spark plan",
   "Set a time limit (test duration)": "timer time limit duration minutes countdown timed clock auto submit",
   "Live Classroom Mode (projector)": "live classroom projector present teach whiteboard interactive class show answers fullscreen",

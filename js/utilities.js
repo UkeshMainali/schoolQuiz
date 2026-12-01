@@ -150,6 +150,19 @@ export function quizDuration(quiz) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
+// Minimum time (v3.7): quizzes/{id}.minTimeMin = minutes after Begin before
+// Submit unlocks; minQuestionSec = seconds a new question stays before the
+// student can move on to an unseen one. 0 or missing = none.
+export const MAX_MIN_QUESTION_SEC = 300;
+export function quizMinTime(quiz) {
+  const n = Number(quiz?.minTimeMin);
+  return Number.isInteger(n) && n > 0 && n <= MAX_DURATION_MIN ? n : 0;
+}
+export function quizMinQuestionSec(quiz) {
+  const n = Number(quiz?.minQuestionSec);
+  return Number.isInteger(n) && n > 0 && n <= MAX_MIN_QUESTION_SEC ? n : 0;
+}
+
 /** "30 min", "1 h 15 min", or "No time limit". */
 export function durationLabel(min, { long = false } = {}) {
   min = Number(min) || 0;

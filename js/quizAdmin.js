@@ -15,7 +15,7 @@ import { parseQuestionBank, buildQuiz, toQuizMeta, toQuizContent, toAnswerKey } 
 import { loadAnswerKey, clearKeyCache } from "./grading.js";
 import { teacher, reloadQuizzes, reloadCategories, setCategories, appNotice, onTeacherChange } from "./teacherState.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
-import { escapeHtml, friendlyError, confirmDialog, inputDialog, formModal, pluralize, formatDateTime, formatDate, toDate, storage, skeleton, quizDuration, durationLabel, MAX_DURATION_MIN } from "./utilities.js";
+import { escapeHtml, friendlyError, confirmDialog, inputDialog, formModal, pluralize, formatDateTime, formatDate, toDate, storage, skeleton, quizDuration, durationLabel, MAX_DURATION_MIN, quizMinTime, quizMinQuestionSec, MAX_MIN_QUESTION_SEC } from "./utilities.js";
 import { openClassroom, openClassroomPicker } from "./classroom.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
 import { session, isAdmin, ownsQuiz, myGrades, mySections, sectionsText, sectionsHtml, quizForMyClasses, NO_PERMISSION } from "./roles.js";
@@ -109,6 +109,25 @@ function readDuration(root) {
   if (raw === "") return 0;
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= MAX_DURATION_MIN ? n : null;
+}
+
+/** Minimum time fields (v3.7): earliest submit in minutes, time on each question in seconds. Empty = none. */
+function minTimeFieldsHtml(quiz) {
+  const m = quizMinTime(quiz), s = quizMinQuestionSec(quiz);
+  return `<div class="min-time-fields">
+    <div class="field"><label for="mtMin">Earliest submit (minutes)</label><input type="number" id="mtMin" data-mt-min min="0" max="${MAX_DURATION_MIN}" step="1" inputmode="numeric" value="${m || ""}" placeholder="Any time"></div>
+    <div class="field"><label for="mtQ">Time on each question (seconds)</label><input type="number" id="mtQ" data-mt-q min="0" max="${MAX_MIN_QUESTION_SEC}" step="1" inputmode="numeric" value="${s || ""}" placeholder="None"></div>
+  </div>`;
+}
+
+/** { minTimeMin, minQuestionSec } from the fields, or { error }. durationMin: the test duration chosen (0 = none). */
+function readMinTimes(root, durationMin) {
+  const num = (sel) => { const raw = String(root.querySelector(sel)?.value ?? "").trim(); return raw === "" ? 0 : Number(raw); };
+  const minTimeMin = num("[data-mt-min]"), minQuestionSec = num("[data-mt-q]");
+  if (!Number.isInteger(minTimeMin) || minTimeMin < 0 || minTimeMin > MAX_DURATION_MIN) return { error: `Earliest submit: enter whole minutes from 1 to ${MAX_DURATION_MIN}, or leave it empty.` };
+  if (durationMin && minTimeMin >= durationMin) return { error: "Earliest submit must be shorter than the test duration." };
+  if (!Number.isInteger(minQuestionSec) || minQuestionSec < 0 || minQuestionSec > MAX_MIN_QUESTION_SEC) return { error: `Time on each question: enter whole seconds from 1 to ${MAX_MIN_QUESTION_SEC}, or leave it empty.` };
+  return { minTimeMin, minQuestionSec };
 }
 
 const durationBadge = (q) => (quizDuration(q)
@@ -692,7 +711,7 @@ export class QuizAdmin {
       ${b("move", "Move to tab…", nMove, "folder-open")}
       ${b("open", "Open", nOpen, "lock-open")}
       ${b("close", "Close", nClose, "lock")}
-      ${b("duration", "Set duration…", nDur, "stopwatch")}
+      ${b("duration", "Set timing…", nDur, "stopwatch")}
       <details class="menu menu-right"><summary class="btn btn-small" data-icon="ellipsis">More</summary><div class="menu-list">
         ${m("archive", "Archive", nArch, "box-archive")}
         ${m("unarchive", "Unarchive", nUnarch, "box-open")}
@@ -731,11 +750,13 @@ export class QuizAdmin {
     }
     if (act === "duration") {
       const list = ok.filter((q) => !q.archived);
-      const minutes = await durationDialog(list);
-      if (minutes === null) return;
-      await this.bulkUpdate(list, () => ({ durationMin: minutes }));
+      const picked = await durationDialog(list);
+      if (!picked) return;
+      const minutes = picked.m;
+      await this.bulkUpdate(list, () => ({ durationMin: minutes, minTimeMin: picked.minTimeMin, minQuestionSec: picked.minQuestionSec }));
       this.logBulk("quiz_edited", `Set the time limit to ${minutes ? durationLabel(minutes, { long: true }) : "none"} for ${pluralize(list.length, "quiz", "quizzes")}`, list.map((q) => q.id));
-      return this.bulkDone(`${minutes ? `Time limit set to ${durationLabel(minutes, { long: true })}` : "Time limit removed"} for ${pluralize(list.length, "quiz", "quizzes")}. It applies to attempts started from now on.${skipNote}`);
+      const extra = [picked.minTimeMin && `earliest submit after ${durationLabel(picked.minTimeMin, { long: true })}`, picked.minQuestionSec && `${picked.minQuestionSec} s on each question`].filter(Boolean).join(", ");
+      return this.bulkDone(`${minutes ? `Time limit set to ${durationLabel(minutes, { long: true })}` : "No time limit"}${extra ? `, ${extra}` : ""} for ${pluralize(list.length, "quiz", "quizzes")}.${skipNote}`);
     }
     if (act === "archive" || act === "unarchive") {
       const arch = act === "archive";
@@ -975,7 +996,8 @@ export class QuizAdmin {
     const passChanged = (values.passPercent ?? null) !== (quiz.passPercent ?? null);
     const gradeChanged = values.grade !== (quiz.grade || "") || values.sections.join() !== (quiz.sections || []).join();
     const durationChanged = values.durationMin !== quizDuration(quiz);
-    const meta = { title: values.title, description: values.description, passPercent: values.passPercent, durationMin: values.durationMin, ...updateStamp() };
+    const meta = { title: values.title, description: values.description, passPercent: values.passPercent, durationMin: values.durationMin,
+      minTimeMin: values.minTimeMin, minQuestionSec: values.minQuestionSec, ...updateStamp() };
     if (!lockClasses) Object.assign(meta, { grade: values.grade, sections: values.sections });
     // A new grade: the old grade's open sections no longer apply, so the quiz closes.
     if (!lockClasses && values.grade !== (quiz.grade || "") && quiz.active) Object.assign(meta, { active: false, openSections: [] });
@@ -1432,7 +1454,8 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
       <div class="field"><label for="eqPass">Pass mark % (leave empty for the school default, ${escapeHtml(defaultPass)}%)</label><input type="number" id="eqPass" min="1" max="100"></div>
       <div class="field"><label for="eqDuration">Test duration</label>${durationFieldHtml("eqDuration", quizDuration(quiz))}
         </div>
-      
+      ${minTimeFieldsHtml(quiz)}
+
       <p class="small error-text" data-err></p>
       <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
     </form>`;
@@ -1476,10 +1499,12 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
       if (pass !== null && !(pass >= 1 && pass <= 100)) { q("[data-err]").textContent = "The pass mark must be between 1 and 100."; return; }
       const durationMin = readDuration(backdrop);
       if (durationMin === null) { q("[data-err]").textContent = `Test duration: enter whole minutes from 1 to ${MAX_DURATION_MIN}, or choose No time limit.`; return; }
+      const mins = readMinTimes(backdrop, durationMin);
+      if (mins.error) { q("[data-err]").textContent = mins.error; return; }
       const grade = lockClasses ? (quiz.grade || "") : q("#eqGrade").value;
       const sections = lockClasses ? (quiz.sections || []) : grade ? chosenSecs.filter((x) => mySections(teacher.settings, grade).includes(x)) : [];
       if (!lockClasses && !isAdmin() && (!grade || !sections.length)) { q("[data-err]").textContent = "Choose a grade and at least one of your sections."; return; }
-      done({ title, grade, sections, description: q("#eqDesc").value.trim(), passPercent: pass, durationMin });
+      done({ title, grade, sections, description: q("#eqDesc").value.trim(), passPercent: pass, durationMin, ...mins });
     });
   });
 }
@@ -1487,19 +1512,23 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
 /** Asks for one test duration for several quizzes. Resolves with minutes (0 = no limit) or null. */
 async function durationDialog(list) {
   const current = [...new Set(list.map((q) => quizDuration(q)))];
+  const sameMins = new Set(list.map((q) => `${quizMinTime(q)}|${quizMinQuestionSec(q)}`)).size === 1;
   const v = await formModal({
-    title: `Set the test duration of ${pluralize(list.length, "quiz", "quizzes")}`,
-    okText: "Set duration",
+    title: `Timing of ${pluralize(list.length, "quiz", "quizzes")}`,
+    okText: "Save",
     body: `<div class="field"><label for="bdDuration">Test duration</label>${durationFieldHtml("bdDuration", current.length === 1 ? current[0] : 0)}
       <p class="small muted">${current.length === 1 ? `Now: ${current[0] ? durationLabel(current[0], { long: true }) : "no time limit"}.` : "Different time limits now."}</p></div>
+      ${minTimeFieldsHtml(sameMins ? list[0] : {})}
       <p class="small error-text" data-err hidden></p>`,
     onOpen: (root) => bindDurationField(root),
     collect: (root) => {
       const m = readDuration(root);
       const err = root.querySelector("[data-err]");
       if (m === null) { err.textContent = `Enter whole minutes from 1 to ${MAX_DURATION_MIN}, or choose No time limit.`; err.hidden = false; return null; }
-      return { m };
+      const mins = readMinTimes(root, m);
+      if (mins.error) { err.textContent = mins.error; err.hidden = false; return null; }
+      return { m, ...mins };
     }
   });
-  return v ? v.m : null;
+  return v || null;
 }

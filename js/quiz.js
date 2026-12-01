@@ -7,7 +7,7 @@ import { buildRandomOrder } from "./randomizer.js";
 import { startAntiCheat, requestFullscreen, isFullscreen, fullscreenSupported } from "./antiCheat.js";
 import {
   makeAttemptId, escapeHtml, friendlyError, loadSettings, validateRoll, showNotice, hideNotice, storage, formatDateTime,
-  ACTIVE_KEY, PENDING_KEY, progressKey, toDate, quizDuration, durationLabel, attemptDeadline, formatClock, quizOpenFor
+  ACTIVE_KEY, PENDING_KEY, progressKey, toDate, quizDuration, durationLabel, attemptDeadline, formatClock, quizOpenFor, quizMinTime, quizMinQuestionSec
 } from "./utilities.js";
 import { SHORT_ANSWER_MAX_LENGTH } from "./questionBank.js";
 import { lookupStudent } from "./students.js";
@@ -25,7 +25,7 @@ const els = Object.fromEntries([
   "reviewSummary", "reviewWarning", "reviewGrid", "backToQuizBtn", "submitBtn", "doneCard", "doneText",
   "submitModal", "submitModalText", "submitError", "submitCancel", "submitConfirm", "leaveModal",
   "leaveText", "leaveOk", "offlineBanner", "firstUnansweredBtn", "obscureCover", "questionLesson",
-  "quizTimer", "quizTimerText", "timerAnnounce", "timeUpModal", "timeUpText", "timeUpRetry"
+  "quizTimer", "quizTimerText", "timerAnnounce", "timeUpModal", "timeUpText", "timeUpRetry", "submitLock"
 ].map((id) => [id, $(id)]));
 
 const state = {
@@ -53,12 +53,20 @@ const state = {
   deadlineMs: null,
   offsetMs: 0,
   timeUp: false,        // the time ran out: answers are locked, the quiz is being submitted
+  // Minimum time (v3.7), from the quiz: Submit unlocks minTimeMin after Begin;
+  // an unseen question opens only minQuestionSec after the newest one was shown.
+  minTimeMin: 0,
+  minQuestionSec: 0,
+  beganAt: null,        // when Begin was pressed (server clock for timed quizzes)
+  seen: {},             // qid -> when it was first shown
+  lastShownAt: 0,
   warned: {}
 };
 
 let stopAntiCheat = null;
 let saveTimer = null;
 let tickTimer = null;
+let gateTimer = null;
 
 // ------------------------------------------------------------------ helpers
 
@@ -105,6 +113,8 @@ function persistLocal() {
     quizId: state.quiz?.id,
     student: state.student,
     timer: state.timeLimitMin ? { limit: state.timeLimitMin, deadlineMs: state.deadlineMs, offsetMs: state.offsetMs } : null,
+    beganAt: state.beganAt,
+    seen: state.seen,
     updatedAt: Date.now()
   });
 }
@@ -170,6 +180,8 @@ function stopMonitoring() {
 
 function applyQuiz(quiz) {
   state.quiz = quiz;
+  state.minTimeMin = quizMinTime(quiz);
+  state.minQuestionSec = quizMinQuestionSec(quiz);
   state.questionsById = new Map((quiz.questions || []).map((q) => [q.id, q]));
 }
 
@@ -191,6 +203,11 @@ function applyProgress(attempt, local) {
     if (Array.isArray(local.events) && local.events.length >= state.events.length) state.events = local.events;
     state.dirty = true;
   }
+  if (local) {
+    state.beganAt = Number(local.beganAt) || state.beganAt;
+    state.seen = local.seen && typeof local.seen === "object" ? { ...local.seen } : state.seen;
+  }
+  state.lastShownAt = Math.max(0, ...Object.values(state.seen).map(Number).filter(Number.isFinite));
   // Ignore anything that does not belong to this attempt's questions.
   Object.keys(state.answers).forEach((qid) => { if (!state.order.includes(qid)) delete state.answers[qid]; });
   state.currentIndex = Math.min(Math.max(0, state.currentIndex), state.order.length - 1);
@@ -284,6 +301,10 @@ async function resumeAttempt(attemptId) {
     state.offsetMs = local?.timer?.offsetMs || 0;
     try { state.offsetMs = (await syncClock(attemptId)).offsetMs; } catch (err) { console.warn("Clock check failed; using the last known offset", err); }
   }
+  // Started before but the device lost its copy: count from the server's start time.
+  if (!state.beganAt && Object.keys(state.answers).length) {
+    state.beganAt = state.deadlineMs ? state.deadlineMs - state.timeLimitMin * 60000 : (toDate(attempt.startedAt)?.getTime() || null);
+  }
   persistLocal();
   if (state.deadlineMs && remainingMs() <= 0) { autoSubmit(); return; }
   showIntro(true);
@@ -364,7 +385,9 @@ function showIntro(resuming) {
   els.introDetails.innerHTML = [
     ["Name", s.name], ["Roll number", s.roll], ["Grade", s.grade], ["Section", s.section],
     ["Questions", state.order.length], ["Total marks", state.quiz.totalMarks ?? "—"],
-    ...(state.timeLimitMin ? [["Time limit", durationLabel(state.timeLimitMin, { long: true })]] : [])
+    ...(state.timeLimitMin ? [["Time limit", durationLabel(state.timeLimitMin, { long: true })]] : []),
+    ...(state.minTimeMin ? [["Earliest submit", `After ${durationLabel(state.minTimeMin, { long: true })}`]] : []),
+    ...(state.minQuestionSec ? [["Each question", `At least ${state.minQuestionSec} seconds`]] : [])
   ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v ?? "")}</dd>`).join("");
   const timedNote = document.getElementById("timedRule");
   if (timedNote) timedNote.remove();
@@ -423,6 +446,10 @@ async function begin() {
     els.beginBtn.disabled = false;
     hideNotice(els.notice);
   }
+  if (!state.beganAt) {
+    state.beganAt = state.deadlineMs ? state.deadlineMs - state.timeLimitMin * 60000 : serverNow();
+    persistLocal();
+  }
   if (fullscreenSupported()) await requestFullscreen();
   state.started = true;
   document.body.classList.add("quiz-active");
@@ -448,6 +475,7 @@ async function begin() {
   });
   saveTimer = setInterval(() => saveRemote(), SAVE_INTERVAL_MS);
   if (state.deadlineMs) startCountdown();
+  if (state.minTimeMin || state.minQuestionSec) { clearInterval(gateTimer); gateTimer = setInterval(paintGate, 500); }
   setWatermark();
   renderQuestion();
   showOnly("questionScreen");
@@ -508,6 +536,8 @@ function renderQuestion() {
   els.nextBtn.hidden = last;
   els.reviewBtn.classList.toggle("btn-success", last);
   renderNavigator(els.navigatorGrid);
+  markShown(qid);
+  paintGate();
 }
 
 function renderNavigator(container) {
@@ -539,11 +569,12 @@ function updateNavigatorState() {
 function go(delta) {
   const next = state.currentIndex + delta;
   if (next < 0) return;
-  if (next >= state.order.length) { openReview(); return; }
+  if (next >= state.order.length) { tryReview(); return; }
   goTo(next);
 }
 
 function goTo(index) {
+  if (!state.seen[state.order[index]] && questionWaitMs() > 0) { flashWait(); return; }
   state.currentIndex = index;
   persistLocal();
   renderQuestion();
@@ -564,6 +595,52 @@ function remainingMessage(missing) {
     : `Please answer all ${missing} remaining questions before submitting.`;
 }
 
+// ------------------------------------------------------------ minimum time
+// Set per quiz by the teacher (v3.7). Checked on this device: Submit stays
+// locked until minTimeMin after Begin, and a question not seen yet opens only
+// minQuestionSec after the newest question appeared. Going back is always free.
+// The time limit's automatic submit is never held back.
+
+function minTimeLeftMs() {
+  if (!state.minTimeMin || !state.beganAt) return 0;
+  return Math.max(0, state.beganAt + state.minTimeMin * 60000 - serverNow());
+}
+function questionWaitMs() {
+  if (!state.minQuestionSec || !state.lastShownAt) return 0;
+  return Math.max(0, state.lastShownAt + state.minQuestionSec * 1000 - serverNow());
+}
+function markShown(qid) {
+  if (state.seen[qid]) return;
+  state.seen[qid] = serverNow();
+  state.lastShownAt = state.seen[qid];
+  persistLocal();
+}
+function tryReview() {
+  if (questionWaitMs() > 0) { flashWait(); return; }
+  openReview();
+}
+function flashWait() {
+  [els.nextBtn, els.reviewBtn].forEach((b) => { b.classList.remove("wait-flash"); void b.offsetWidth; b.classList.add("wait-flash"); });
+}
+/** Countdown on Next / Review and on the review screen's Submit. */
+function paintGate() {
+  const w = questionWaitMs();
+  const secs = Math.ceil(w / 1000);
+  els.nextBtn.disabled = w > 0;
+  els.nextBtn.textContent = w > 0 ? `Next (${secs})` : "Next →";
+  els.reviewBtn.disabled = w > 0;
+  els.reviewBtn.textContent = w > 0 ? `Review and submit (${secs})` : "Review and submit";
+  if (!els.reviewScreen.hidden) paintSubmitLock();
+  if (state.submitted) clearInterval(gateTimer);
+}
+function paintSubmitLock() {
+  const left = minTimeLeftMs();
+  const missing = unansweredIndexes().length;
+  els.submitBtn.disabled = missing > 0 || left > 0;
+  els.submitLock.hidden = !(left > 0);
+  if (left > 0) els.submitLock.textContent = `You can submit in ${formatClock(left)}. Use the time to check your answers.`;
+}
+
 function openReview() {
   const total = state.order.length;
   const done = answeredCount();
@@ -578,6 +655,7 @@ function openReview() {
   // Every question must be answered: the button stays disabled until then,
   // and doSubmit() checks again (the button state alone is not trusted).
   els.submitBtn.disabled = missing.length > 0;
+  paintSubmitLock();
   els.firstUnansweredBtn.hidden = missing.length === 0;
   renderNavigator(els.reviewGrid);
   showOnly("reviewScreen");
@@ -586,7 +664,7 @@ function openReview() {
 }
 
 function openSubmitModal() {
-  if (unansweredIndexes().length) { openReview(); return; }
+  if (unansweredIndexes().length || minTimeLeftMs() > 0) { openReview(); return; }
   els.submitModalText.textContent = "You have answered every question. After submitting you cannot change your answers.";
   els.submitError.hidden = true;
   els.submitConfirm.disabled = false;
@@ -606,6 +684,7 @@ async function doSubmit() {
     showNotice(els.notice, remainingMessage(missing.length), "error");
     return;
   }
+  if (minTimeLeftMs() > 0) { els.submitModal.hidden = true; openReview(); return; }
   // Check the roll number against the section's current limit before sending.
   // If the teacher lowered the limit after the quiz started, nothing is
   // changed or lost: the answers stay saved until the teacher fixes it.
@@ -808,7 +887,7 @@ async function autoSubmit() {
 els.beginBtn.addEventListener("click", begin);
 els.prevBtn.addEventListener("click", () => go(-1));
 els.nextBtn.addEventListener("click", () => go(1));
-els.reviewBtn.addEventListener("click", openReview);
+els.reviewBtn.addEventListener("click", tryReview);
 els.backToQuizBtn.addEventListener("click", () => goTo(state.currentIndex));
 els.submitBtn.addEventListener("click", openSubmitModal);
 els.firstUnansweredBtn.addEventListener("click", () => {

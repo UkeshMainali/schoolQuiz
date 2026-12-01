@@ -976,3 +976,14 @@ No security rules or index changes. Nothing extra is read: all filters work on r
 - **Progress stays in view.** While the page notice at the top is scrolled out of view, a copy floats at the bottom of the window (Grading 120 of 300…, Declining 50 of 100…). Accept, decline and submit now report progress every 50 records.
 
 Tests: 26 new browser checks with 200 students (`e2e37.mjs`, `seed37.mjs`); the 3.6 suites still pass.
+
+### Minimum time (also 3.7)
+
+Students were clicking random answers and submitting within seconds. Each quiz now has two optional settings, in **Edit** and in the bulk **Set timing…** (formerly *Set duration…*):
+
+- **Earliest submit (minutes):** Submit stays locked until this long after the student pressed **Begin**. The review page shows "You can submit in m:ss". Reloading the page does not reset it. It must be shorter than the test duration; a timed quiz is still submitted automatically when its time runs out.
+- **Time on each question (seconds):** each new question must stay on screen this long before **Next**, **Review and submit**, or a question not seen yet can be opened (the buttons count down). Going back to questions already seen is always allowed.
+
+Stored as `quizzes/{id}.minTimeMin` and `minQuestionSec`. It is checked in the student's browser, so no rules change is needed and it applies at once, also to attempts already started. (A student who knows the browser's developer tools could get around it; the time limit, by contrast, is enforced by the server.)
+
+Tests: 18 browser checks (`e2e37b.mjs`).

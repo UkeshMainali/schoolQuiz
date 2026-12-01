@@ -1243,3 +1243,5 @@ th:last-child > .col-grip { right: 0; }
 .notice-toast-close:hover { opacity: 1; }
 .selection-bar [data-sel-shown]:not([hidden]) + .btn-link { margin-left: 8px; }
 .notice-toast:not([hidden]) { animation: none; }
+.min-time-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+@media (max-width: 560px) { .min-time-fields { grid-template-columns: 1fr; } }
