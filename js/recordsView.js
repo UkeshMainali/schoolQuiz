@@ -45,6 +45,7 @@ const STATUS_FILTERS = [
   ["declined", "Declined"],
   ["passed", "Passed"],
   ["failed", "Failed"],
+  ["failed_open", "Failed, not declined"],
   ["flagged", `Left the quiz ${FLAG_THRESHOLD}+ times`],
   ["previous", "Previous attempts (retakes)"]
 ];
@@ -177,9 +178,13 @@ export class RecordsView {
                 ${a ? `
                 <button type="button" data-act="restore-filtered">Restore all shown</button>
                 <button type="button" data-act="delete-filtered" class="danger">Permanently delete all shown…</button>` : admin ? `
+                <button type="button" data-act="accept-filtered">Accept all shown</button>
+                <button type="button" data-act="decline-filtered">Decline all shown</button>
                 <button type="button" data-act="regrade-filtered">Regrade all shown</button>
                 <button type="button" data-act="archive-filtered">Archive all shown</button>
                 <button type="button" data-act="delete-filtered" class="danger">Delete all shown…</button>` : `
+                <button type="button" data-act="accept-filtered">Accept all shown</button>
+                <button type="button" data-act="decline-filtered">Decline all shown</button>
                 <button type="button" data-act="regrade-filtered">Regrade all shown</button>
                 <button type="button" data-act="request-filtered">Ask the Admin to print, export or remove these…</button>`}
               </div>
@@ -199,6 +204,7 @@ export class RecordsView {
           ${admin ? menu("Export", "selected", [["csv", "Summary CSV"], ["detailcsv", "Detailed CSV with answers"], ["backup", "Backup file (JSON)"]]) : ""}
           ${a || !admin ? "" : '<button type="button" class="btn btn-small" data-act="archive-selected">Archive</button>'}
           ${admin ? '<button type="button" class="btn btn-small btn-danger" data-act="delete-selected">Delete</button>' : '<button type="button" class="btn btn-small" data-act="request-selected" data-icon="paper-plane">Ask the Admin…</button>'}
+          <button type="button" class="btn-link small" data-act="select-shown" data-sel-shown hidden></button>
           <button type="button" class="btn-link small" data-act="clear-selection">Clear selection</button>
         </div>
 
@@ -312,7 +318,9 @@ export class RecordsView {
    */
   async liveUpdate(ids) {
     if (!this.loaded || this.isArchive) return;
-    const list = ids ? [...ids].filter((id) => idInScope(id, this.scope)) : null;
+    // A retake copy "<id>~<time>" also means the original <id> moved away.
+    const all = ids ? [...new Set([...ids].flatMap((id) => (String(id).includes("~") ? [id, String(id).split("~")[0]] : [id])))] : null;
+    const list = all ? all.filter((id) => idInScope(id, this.scope)) : null;
     if (list && !list.length) return;
     if (this.liveBusy) { this.liveAgain = list && this.liveAgain !== null ? [...(this.liveAgain || []), ...list] : null; return; }
     this.liveBusy = true;
@@ -552,6 +560,7 @@ export class RecordsView {
         case "pending": case "accepted": case "declined": return r.review === status;
         case "passed": return r.passed === true;
         case "failed": return r.passed === false;
+        case "failed_open": return r.passed === false && r.review !== "declined";
         case "flagged": return r.focusLossCount >= FLAG_THRESHOLD;
         case "previous": return r.previous;
         default: return true;
@@ -636,6 +645,10 @@ export class RecordsView {
     const all = this.rows;
     const shown = this.full ? this.sortedRows(this.filteredRows()) : all;
     this.shown = shown; // "all shown": every matching record, on every page
+    if (this.full) { // a selection never includes records the filters hide
+      const ids = new Set(shown.map((r) => r.id));
+      [...this.selected].forEach((id) => { if (!ids.has(id)) this.selected.delete(id); });
+    }
     if (this.full) this.page = clampPage(this.page, shown.length, this.pageSize);
     const pageRows = this.full ? pageSlice(shown, this.page, this.pageSize) : all;
     this.pageRows = pageRows;
@@ -716,6 +729,10 @@ export class RecordsView {
     const submitBtn = this.$("[data-sel-submit]");
     if (submitBtn) submitBtn.hidden = !sel.some((r) => r.grading === "in_progress" && !r.previous);
     this.$("[data-sel-count]").textContent = `${n} selected`;
+    const total = this.full ? (this.shown || []).length : this.total;
+    const more = this.$("[data-sel-shown]");
+    more.hidden = !(n > 0 && n < total);
+    more.textContent = `Select all ${total.toLocaleString()}${this.full && this.filtersOn() ? " shown" : ""}`;
     const all = this.$('[data-act="select-all"]');
     const shownIds = (this.pageRows || []).map((r) => r.id);
     const selShown = shownIds.filter((id) => this.selected.has(id)).length;
@@ -762,7 +779,7 @@ export class RecordsView {
     }
   }
 
-  onClick(e) {
+  async onClick(e) {
     const scopeBtn = e.target.closest("[data-scope-grade],[data-scope-section]");
     if (scopeBtn) {
       if (scopeBtn.hasAttribute("data-scope-grade")) {
@@ -806,6 +823,12 @@ export class RecordsView {
       return;
     }
     if (name === "clear-selection") { this.selected.clear(); this.render(); return; }
+    if (name === "select-shown") {
+      if (!(await this.ensureFull())) return;
+      (this.shown || []).forEach((r) => this.selected.add(r.id));
+      this.render();
+      return;
+    }
     this.bulk(name);
   }
 
@@ -862,11 +885,12 @@ export class RecordsView {
           if (!list.length) { appNotice("Nothing to submit: no quiz in progress is selected.", "info"); return; }
           const ok = await confirmDialog({ title: `Submit ${pluralize(list.length, "quiz", "quizzes")} for the student?`, text: "The saved answers are submitted as they are.", okText: "Submit" });
           if (!ok) return;
-          await submitForStudents(list);
+          appNotice(`Submitting ${pluralize(list.length, "quiz", "quizzes")}…`, "info");
+          await submitForStudents(list, (d, t) => appNotice(`Submitting ${d} of ${t}…`, "info"));
           logActivity("attempts_submitted", `Submitted ${pluralize(list.length, "quiz", "quizzes")} for students`, list.map((r) => r.id).join(",").slice(0, 200));
           appNotice(`Submitted ${pluralize(list.length, "quiz", "quizzes")}. You can grade ${list.length === 1 ? "it" : "them"} now.`, "success");
-          this.onChanged?.("review");
-          return void await this.quietReload();
+          this.onChanged?.("review", list.map((r) => r.id));
+          return void await this.patchRecords(list.map((r) => r.id));
         }
         case "print": return await this.print(rows, false);
         case "sheets": return await this.print(rows, true);
@@ -905,7 +929,7 @@ export class RecordsView {
     if (skippedDeclined) notes.push(`${skippedDeclined} declined skipped.`);
     if (skippedOpen) notes.push(`${skippedOpen} still in progress skipped.`);
     appNotice(`Graded ${pluralize(graded, "submission")}. ${notes.join(" ")}`.trim(), skipped.length ? "warning" : "success");
-    this.onChanged?.("grade");
+    this.onChanged?.("grade", rows.map((r) => r.id));
   }
 
   async review(status, rows) {
@@ -922,13 +946,15 @@ export class RecordsView {
       note = "Declined by teacher";
     }
     const value = status === "accept" ? "accepted" : status === "decline" ? "declined" : "pending";
-    await setReviewStatus(eligible, value, note);
+    const verb = { accepted: "Accepting", declined: "Declining", pending: "Updating" }[value];
+    appNotice(`${verb} ${pluralize(eligible.length, "submission")}…`, "info");
+    await setReviewStatus(eligible, value, note, (d, t) => appNotice(`${verb} ${d} of ${t}…`, "info"));
     const now = new Date();
     eligible.forEach((r) => Object.assign(r.attempt, { reviewStatus: value, reviewedAt: now }));
     this.buildRows();
     this.render();
     appNotice(`${pluralize(eligible.length, "submission")} marked as ${REVIEW_LABELS[value].toLowerCase()}.`, "success");
-    this.onChanged?.("review");
+    this.onChanged?.("review", eligible.map((r) => r.id));
   }
 
   async print(rows, includeAnswers) {
@@ -980,7 +1006,7 @@ export class RecordsView {
     this.removeRows(rows);
     logActivity("records_archived", `Archived ${pluralize(n, "record")} (${this.scopeDescription()})`);
     appNotice(`Archived ${pluralize(n, "record")}. Find them on the Archive & backup tab.`, "success");
-    this.onChanged?.("move");
+    this.onChanged?.("move", rows.map((r) => r.id));
   }
 
   async restore(rows) {
@@ -990,7 +1016,7 @@ export class RecordsView {
       (d, t) => appNotice(`Restoring ${d} of ${t}…`, "info"));
     this.removeRows(rows);
     appNotice(`Restored ${pluralize(restored, "record")} to Results.${renamed ? ` ${renamed} got a new ID because the student already has a newer attempt for that quiz.` : ""}`, "success");
-    this.onChanged?.("move");
+    this.onChanged?.("move", rows.map((r) => r.id));
   }
 
   async delete(rows, label) {
@@ -1010,7 +1036,7 @@ export class RecordsView {
     this.removeRows(rows);
     logActivity("records_deleted", `Deleted ${pluralize(done, "record")}${this.isArchive ? " from the archive" : ""} (${this.scopeDescription()})`);
     appNotice(`Deleted ${pluralize(done, "record")}.`, "success");
-    this.onChanged?.("delete");
+    this.onChanged?.("delete", rows.map((r) => r.id));
   }
 
   removeRows(rows) {

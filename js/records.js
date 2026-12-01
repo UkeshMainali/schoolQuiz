@@ -128,7 +128,7 @@ async function getByIds(collectionName, ids) {
  * time; the results of each block are fetched while the next block loads.
  * Returns { items, results, capped }.
  */
-export async function queryAllAttempts(source, scope, { max = 5000, onProgress } = {}) {
+export async function queryAllAttempts(source, scope, { max = 5000, onProgress, withResults = true } = {}) {
   let items = [];
   let more = false;
   const results = new Map();
@@ -143,11 +143,11 @@ export async function queryAllAttempts(source, scope, { max = 5000, onProgress }
       items = items.concat(page.items);
       cursor = page.cursor;
       more = page.hasMore;
-      if (!split) pending.push(fetchResults(source, page.items.map((a) => a.id)).then((m) => m.forEach((v, k) => results.set(k, v))));
+      if (!split && withResults) pending.push(fetchResults(source, page.items.map((a) => a.id)).then((m) => m.forEach((v, k) => results.set(k, v))));
       onProgress?.(items.length);
     }
     // Teachers read the results of each class with one query (same filters).
-    if (split) pending.push(getDocs(query(collection(db, SOURCES[source].results), ...scopeFilters(sc)))
+    if (split && withResults) pending.push(getDocs(query(collection(db, SOURCES[source].results), ...scopeFilters(sc)))
       .then((snap) => snap.docs.forEach((d) => results.set(d.id, { id: d.id, ...d.data() }))));
     if (items.length >= max) break;
   }
@@ -177,7 +177,7 @@ export async function findExistingIds(ids) {
  * grouped per record so that a record is never half moved. Returns the
  * number of records completed; throws with .completed set on failure.
  */
-async function runGrouped(groups, onProgress) {
+async function runGrouped(groups, onProgress, maxWrites = BATCH_WRITES) {
   let done = 0;
   let batch = writeBatch(db);
   let writes = 0;
@@ -193,7 +193,7 @@ async function runGrouped(groups, onProgress) {
   };
   try {
     for (const group of groups) {
-      if (writes + group.ops.length > BATCH_WRITES) await commit();
+      if (writes + group.ops.length > maxWrites) await commit();
       group.ops.forEach((op) => {
         const ref = doc(db, op.col, op.id);
         if (op.type === "set") batch.set(ref, op.data);
@@ -233,11 +233,14 @@ function stripId(obj) {
 }
 
 /** Accept / decline / reset to pending. records: [{ id }] (active only). */
-export function setReviewStatus(records, status, note = "") {
+// Review and submit changes go in smaller batches so the progress shows as they run.
+const PROGRESS_BATCH = 50;
+
+export function setReviewStatus(records, status, note = "", onProgress) {
   const data = status === "pending"
     ? { reviewStatus: "pending", reviewedAt: serverTimestamp(), reviewedBy: teacherName(), reviewNote: "" }
     : { reviewStatus: status, reviewedAt: serverTimestamp(), reviewedBy: teacherName(), reviewNote: String(note || "").slice(0, 300) };
-  return runGrouped(records.map((r) => ({ ops: [{ type: "update", col: "attempts", id: r.id, data }] })));
+  return runGrouped(records.map((r) => ({ ops: [{ type: "update", col: "attempts", id: r.id, data }] })), onProgress, PROGRESS_BATCH);
 }
 
 /**
@@ -258,7 +261,7 @@ export function submitExpiredAttempts(records) {
  * whose time is over are marked auto-submitted as before.
  * records: rows with { id, timeUp }.
  */
-export function submitForStudents(records) {
+export function submitForStudents(records, onProgress) {
   const uid = auth.currentUser?.uid || "";
   return runGrouped(records.map((r) => ({
     ops: [{
@@ -267,7 +270,7 @@ export function submitForStudents(records) {
         ? { status: "submitted", submittedAt: serverTimestamp(), autoSubmitted: true, submittedBy: uid }
         : { status: "submitted", submittedAt: serverTimestamp(), staffSubmitted: true, submittedBy: uid }
     }]
-  })));
+  })), onProgress, PROGRESS_BATCH);
 }
 
 /** Permanently deletes records (attempt + result) from one source. */
@@ -359,15 +362,19 @@ export async function fetchStudentRecords(student, { archive = false } = {}) {
     const scopes = [];
     if (student.id) scopes.push({ studentId: student.id });
     if (student.grade && student.section && student.rollNo) scopes.push({ grade: student.grade, section: student.section, rollNo: student.rollNo, unlinked: true });
+    // Attempts first (the two queries mostly return the same documents), then each result once.
+    const found = new Map();
     for (const sc of scopes) {
       const { unlinked, ...scope } = sc;
-      const { items, results } = await queryAllAttempts(source, scope, { max: 2000 });
+      const { items } = await queryAllAttempts(source, scope, { max: 2000, withResults: false });
       items.forEach((a) => {
         // another student's (a link to a student that no longer exists counts as unlinked)
         if (unlinked && a.studentId && a.studentId !== student.id && !danglingLink(a)) return;
-        out.set(`${source}:${a.id}`, { source, id: a.id, attempt: a, result: results.get(a.id) || null });
+        found.set(a.id, a);
       });
     }
+    const results = await fetchResults(source, [...found.keys()]);
+    found.forEach((a, id) => out.set(`${source}:${id}`, { source, id, attempt: a, result: results.get(id) || null }));
   }
   return [...out.values()];
 }

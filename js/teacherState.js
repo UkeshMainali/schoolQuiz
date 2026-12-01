@@ -158,9 +158,37 @@ export function quizTitle(quizId, fallback = "") {
 }
 
 const noticeEl = () => document.getElementById("appNotice") || document.getElementById("notice"); // result.html uses #notice
+
+// The dashboard notice sits at the top of the page. While it is scrolled out of
+// view, a copy floats at the bottom of the window so progress stays visible.
+let toast = null;
+function setupToast() {
+  const el = document.getElementById("appNotice");
+  if (!el || toast || typeof IntersectionObserver === "undefined") return;
+  toast = document.createElement("div");
+  toast.className = "notice notice-toast";
+  toast.setAttribute("role", "status");
+  toast.hidden = true;
+  toast.innerHTML = '<span data-toast-text></span><button type="button" class="notice-toast-close" aria-label="Close">×</button>';
+  document.body.appendChild(toast);
+  let inView = true;
+  let dismissed = false;
+  const sync = () => {
+    const text = el.hidden ? "" : el.textContent;
+    toast.querySelector("[data-toast-text]").textContent = text;
+    toast.className = `${el.className} notice-toast`;
+    toast.hidden = !text || inView || dismissed;
+  };
+  new IntersectionObserver(([e]) => { inView = e.isIntersecting; sync(); }).observe(el);
+  new MutationObserver(() => { dismissed = false; sync(); }).observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+  toast.querySelector("button").addEventListener("click", () => { dismissed = true; sync(); });
+}
+if (typeof document !== "undefined") setupToast();
+
 export function appNotice(text, type = "info") {
   const el = noticeEl();
   if (!el) return;
+  setupToast();
   showNotice(el, text, type);
   if (type === "success") {
     clearTimeout(appNotice.timer);

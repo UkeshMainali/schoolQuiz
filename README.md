@@ -944,6 +944,7 @@ During the first real class test the project used up the Spark plan's **50,000 f
 - **Local copy on staff computers.** The dashboard keeps what it has read in the browser's IndexedDB, so opening it again reads only what changed. Signing out deletes it.
 - **Student list kept on the computer.** The list of students is saved in the browser for each staff account and survives closing the dashboard. When the dashboard opens it reads only students added or edited since last time, plus one count per class (if a student was deleted or moved, that class is read again). Signing out deletes it.
 - **Results open in a new tab.** Opening a result no longer reloads the dashboard; **Back** on the result page closes the tab. After **Allow retake** the result page stays where it is.
+- **Student record keeps its class lists** (follow-up, 2026-12-01). Grading, accepting, retakes and new submissions no longer make Student record or Results read whole classes again: only the changed records are read (2 reads each), and the student's own records when you open them (each result once).
 - **"Taking a quiz now"** is only checked for classes that have a quiz open, and live refreshes of the Overview re-count only the classes that changed.
 - **Submit for the student.** A quiz that is still *in progress* can be submitted by its teacher or the Admin: from the row menu on Results, the selection bar (**Submit**), the student record, or the result page. The saved answers are submitted exactly as they are. Use it for the quizzes that got stuck during the test, then grade them.
 - **Clear messages.** When the daily limit is used up, staff see *"The free daily database limit has been used up. It starts again at 1:45 PM."* Students see *"The server is busy. Your answers are saved. Keep this page open: it will try again every minute"*, and the page retries by itself.
@@ -964,3 +965,14 @@ During the first real class test the project used up the Spark plan's **50,000 f
 
 - **12 new security-rule tests** for *Submit for the student* (own class and Admin allowed; another teacher, changed answers, someone else's name, missing flag, already submitted and previous attempts refused; students' own saving and submitting unchanged) and the teacher's retake batch.
 - **29 new browser checks** on the emulators: the student list kept on the computer (new, renamed and deleted students picked up on reopening; a new student appears live; a teacher keeps only their classes and loses a student moved away; signing out deletes it); result links open in a new tab; Overview "taking a quiz now" from counts; the local copy is created and deleted on sign out; a student starting does not reload Results; a submission appears live for the Admin and for a teacher; *Submit for the student* from the row menu, the selection bar and the result page; retake; a student's normal submit; the "reset by your teacher" message; no page errors.
+
+## 18. Version 3.7: filters, select all, progress in view (2026-12-01)
+
+No security rules or index changes. Nothing extra is read: all filters work on records already loaded.
+
+- **Student record filters.** Next to Grade and Section: **Submitted** (None, 1 quiz, 2 quizzes, …) and **Show** (Has not submitted every quiz, Submitted every quiz, Failed a quiz, Passed every counted quiz, Has a declined quiz, Needs grading, Quiz in progress, Not registered, or *Has not submitted* one chosen quiz). The **Quizzes** column now shows submitted / assigned. A quiz counts as assigned to a student once it was opened for their section (or the student attempted it), the same rule as the student results portal. Retake copies do not count as submitted.
+- **Results: select all.** After ticking the header box, the blue bar offers **Select all N** to select every record shown on every page (not only the page of up to 150). Changing a filter now drops selected records that are no longer shown, so the count never exceeds what is shown.
+- **Results: Accept all shown / Decline all shown** in **More**, and a new status filter **Failed, not declined**.
+- **Progress stays in view.** While the page notice at the top is scrolled out of view, a copy floats at the bottom of the window (Grading 120 of 300…, Declining 50 of 100…). Accept, decline and submit now report progress every 50 records.
+
+Tests: 26 new browser checks with 200 students (`e2e37.mjs`, `seed37.mjs`); the 3.6 suites still pass.

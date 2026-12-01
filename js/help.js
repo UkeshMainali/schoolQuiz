@@ -102,6 +102,17 @@ const TEACHER = [
     ])]
   ]],
   ["Results and students", [
+    ["Find students with filters", bullets([
+      "<b>Student record</b>: choose a grade and section, then <b>Submitted</b> (how many quizzes the student submitted) and <b>Show</b> (for example <i>Has not submitted every quiz</i>, <i>Failed a quiz</i>, or one quiz under <i>Has not submitted</i>). The <b>Quizzes</b> column shows submitted / assigned.",
+      "A quiz counts as assigned once it was opened for the student's section.",
+      "<b>Results</b>: use <b>Status</b>, for example <i>Failed, not declined</i>."
+    ])],
+    ["Select or change many records at once", bullets([
+      "Tick the box in the table header to select the page, then press <b>Select all</b> in the blue bar to select every record shown on every page.",
+      "Changing a filter keeps only the selected records that are still shown.",
+      "<b>More</b> has <b>Accept all shown</b> and <b>Decline all shown</b>. For example: Status <i>Failed</i>, then More, Decline all shown.",
+      "While an action runs, its progress also shows at the bottom of the window."
+    ])],
     ["Grade your students' tests", bullets([
       "You grade the tests of your own classes yourself. No request to the Admin is needed.",
       "<b>Results</b>: choose a grade, section and quiz, then press <b>Grade all eligible</b>, or tick tests and press <b>Grade</b>.",
@@ -298,6 +309,8 @@ const KEYWORDS = {
   "Restore a backup": "restore backup import not registered duplicate merge link repair missing records",
   "Allow or stop retakes": "retake again redo second attempt reattempt",
   "Submit a quiz for a student": "submit stuck in progress could not submit send finish student",
+  "Find students with filters": "filter find submitted missing not submitted two quizzes failed section incomplete pending",
+  "Select or change many records at once": "select all selection more than 150 pages decline all failed accept all bulk progress",
   "Daily database limit": "quota exceeded limit reads busy server error resource exhausted blaze spark plan",
   "Set a time limit (test duration)": "timer time limit duration minutes countdown timed clock auto submit",
   "Live Classroom Mode (projector)": "live classroom projector present teach whiteboard interactive class show answers fullscreen",

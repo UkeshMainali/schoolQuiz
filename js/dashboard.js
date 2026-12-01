@@ -262,11 +262,16 @@ async function start() {
     };
   }
 
-  parts.results.onChanged = (kind) => {
-    dataChanged();
+  parts.results.onChanged = (kind, ids) => {
+    // Up to a few hundred known records: other pages re-read just those.
+    dataChanged(ids && ids.length <= 300 ? ids : null);
     if (kind === "move") stale.archive = true;
   };
-  parts.history.onChanged = () => { stale.results = true; parts.analysis.invalidate(); };
+  // Changes made on Student record: Results re-reads just those records when it is opened.
+  parts.history.onChanged = (ids) => {
+    if (ids?.length) ids.forEach((id) => resultsPending.add(id)); else stale.results = true;
+    parts.analysis.invalidate();
+  };
 
   // Pending-requests badge for the Admin.
   requestsState.listeners.add(updateBadge);
@@ -316,11 +321,11 @@ function flushLive() {
   if (busy()) { scheduleLiveFlush(3000); return; }
   const ids = new Set(livePending);
   livePending.clear();
-  dataChanged();
+  dataChanged(ids);
   portalSync.markDirty(ids); // keeps the student results portal up to date
   const tab = currentTab();
   // Records pages that are not visible re-read when they are opened next.
-  if (tab === "results") parts.results.liveUpdate(ids); else if (parts.results.loaded) stale.results = true;
+  if (tab === "results") parts.results.liveUpdate(ids); else if (parts.results.loaded) ids.forEach((id) => resultsPending.add(id));
   if (tab === "overview") parts.overview.liveUpdate(ids);
   if (tab === "history") parts.history.liveUpdate(ids);
   if (tab === "analysis") parts.analysis.liveUpdate();
@@ -343,9 +348,11 @@ function updateBadge() {
   badge.setAttribute("aria-label", `${n} pending`);
 }
 
-function dataChanged() {
+const resultsPending = new Set(); // changed records to re-read when Results is opened
+
+function dataChanged(ids = null) {
   parts.analysis.invalidate();
-  parts.history.invalidate();
+  parts.history.invalidate(ids);
   parts.overview.loadedAt = 0;
 }
 
@@ -388,6 +395,11 @@ function openTab(name, { skipShow = false } = {}) {
     parts.results.staleLive = false;
     // After live changes keep the page, filters and selection; otherwise start over.
     if (parts.results.loaded) parts.results.liveUpdate(null); else parts.results.load();
+    resultsPending.clear();
+  } else if (name === "results" && resultsPending.size && parts.results.loaded) {
+    const ids = new Set(resultsPending);
+    resultsPending.clear();
+    parts.results.liveUpdate(ids);
   }
   if (name === "archive" && stale.archive) { stale.archive = false; parts.archive.load(); }
   if (name === "history" && !skipShow) parts.history.show();

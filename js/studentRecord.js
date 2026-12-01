@@ -11,11 +11,12 @@
 //        answer sheet, grade and review, and send requests for the rest.
 // Both roles can open a test's answer sheet right here and grade it.
 
-import { fetchStudentRecords, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents } from "./records.js";
+import { fetchStudentRecords, fetchRecordsByIds, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents } from "./records.js";
 import { gradeAttempts, gradeAttempt, loadAnswerKey, clearKeyCache } from "./grading.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
 import { toRow } from "./recordsView.js";
 import { performance, studentKey as rowKey } from "./analytics.js";
+import { assignedQuizzes } from "./portalCore.js";
 import { teacher, appNotice, onTeacherChange } from "./teacherState.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
 import { buildReport, printHtml } from "./print.js";
@@ -42,12 +43,24 @@ const GROUP_VALUE = {
   rollNum: (g) => Number(g.rollNo),
   grade: (g) => g.grade,
   section: (g) => g.section,
-  attempted: (g) => g.perf.attempted,
+  attempted: (g) => g.submittedCount,
   counted: (g) => g.perf.counted,
   overall: (g) => g.perf.overallPercent,
   average: (g) => g.perf.averagePercent,
   latestMs: (g) => g.latestMs
 };
+/** "Show" filter of the student list (v3.7). Values starting with "miss:" are one quiz not submitted. */
+const SHOW_FILTERS = [
+  ["", "All students"],
+  ["missing", "Has not submitted every quiz"],
+  ["complete", "Submitted every quiz"],
+  ["failed", "Failed a quiz"],
+  ["passed", "Passed every counted quiz"],
+  ["declined", "Has a declined quiz"],
+  ["ungraded", "Needs grading"],
+  ["in_progress", "Quiz in progress"],
+  ["unregistered", "Not registered"]
+];
 const GROUP_DESC_FIRST = ["attempted", "counted", "overall", "average", "latestMs"];
 const DETAIL_DESC_FIRST = ["submittedMs", "obtained", "percentage", "focusLossCount"];
 
@@ -55,6 +68,7 @@ export class StudentRecordView {
   constructor(container) {
     this.el = container;
     this.cache = new Map();
+    this.pendingIds = new Set();
     this.rows = [];
     this.groups = [];
     this.sort = { key: "section", dir: "asc" };
@@ -71,9 +85,12 @@ export class StudentRecordView {
         <div class="filters">
           <label class="stack-field"><span>Grade</span><select data-h="grade"></select></label>
           <label class="stack-field"><span>Section</span><select data-h="section"></select></label>
+          <label class="stack-field"><span>Submitted</span><select data-h="fsub"><option value="">Any</option></select></label>
+          <label class="stack-field"><span>Show</span><select data-h="fshow"></select></label>
           <label class="stack-field grow"><span>Search</span><input type="search" data-h="search" placeholder="Name or roll no."></label>
           ${isAdmin() ? '<label class="check inline"><input type="checkbox" data-h="archive"> Include archived</label>' : ""}
           <button type="button" class="btn" data-h="refresh">Refresh</button>
+          <button type="button" class="btn btn-ghost" data-h="fclear" hidden>Clear</button>
           ${isAdmin() ? '<button type="button" class="btn btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
         </div>
       </div>
@@ -84,6 +101,20 @@ export class StudentRecordView {
     this.$("section").addEventListener("change", () => { this.scope.section = this.$("section").value; this.load(); });
     this.$("archive")?.addEventListener("change", () => { this.scope.archive = this.$("archive").checked; this.load(); });
     this.$("search").addEventListener("input", () => { this.listPage = 0; this.renderList(); });
+    const filterChanged = () => {
+      this.listPage = 0;
+      // A selection never includes students these filters hide.
+      const shown = new Set(this.visibleGroups().map((g) => g.key));
+      [...this.selected].forEach((k) => { if (!shown.has(k)) this.selected.delete(k); });
+      this.renderList();
+    };
+    this.$("fsub").addEventListener("change", filterChanged);
+    this.$("fshow").addEventListener("change", filterChanged);
+    this.$("fclear").addEventListener("click", () => {
+      this.$("fsub").value = ""; this.$("fshow").value = ""; this.$("search").value = "";
+      this.listPage = 0;
+      this.renderList();
+    });
     this.$("refresh").addEventListener("click", async () => {
       this.cache.clear();
       try { await loadStudents(); } catch (err) { appNotice(friendlyError(err), "error"); }
@@ -157,7 +188,56 @@ export class StudentRecordView {
     if (!this.current && !this.loadedKey) await this.load();
   }
 
-  invalidate() { this.cache.clear(); this.loadedKey = null; }
+  /**
+   * Records changed. With exact attempt ids (live updates) only those records
+   * are read again (2 reads each) the next time the list is shown; anything
+   * else drops the loaded lists (a whole class is read again).
+   */
+  invalidate(ids) {
+    const list = ids ? [...ids] : null;
+    if (list && list.every((id) => !String(id).includes("?"))) {
+      // A retake copy "<id>~<time>" also means the original <id> moved.
+      list.forEach((id) => { this.pendingIds.add(id); this.pendingIds.add(String(id).split("~")[0]); });
+      return;
+    }
+    this.cache.clear();
+    this.pendingIds.clear();
+    this.loadedKey = null;
+  }
+
+  /** Applies pending changed records to every loaded list (v3.6: instead of reading whole classes again). */
+  async applyPending() {
+    if (!this.pendingIds.size || !this.cache.size) { this.pendingIds.clear(); return; }
+    const ids = [...this.pendingIds];
+    this.pendingIds.clear();
+    const fresh = await fetchRecordsByIds(ids);
+    const gone = new Set(ids);
+    this.cache.forEach((entry, key) => {
+      const sc = JSON.parse(key);
+      entry.rows = entry.rows.filter((r) => r.archived || !gone.has(r.id));
+      fresh.forEach((rec) => {
+        const a = rec.attempt;
+        if ((sc.grade && String(a.grade) !== String(sc.grade)) || (sc.section && String(a.section) !== String(sc.section))) return;
+        entry.rows.push({ ...toRow(a, rec.result, false), archived: false });
+      });
+    });
+  }
+
+  /** The detail view just read one student's records: put them into the loaded lists too. */
+  patchStudentRows(who, rows) {
+    const mine = (r) => (who.id && r.studentId === who.id)
+      || (String(r.grade) === String(who.grade) && String(r.section) === String(who.section) && String(r.rollNo) === String(who.rollNo)
+        && (!r.attempt?.studentId || r.attempt.studentId === who.id || !directory.byId.has(r.attempt.studentId)));
+    this.cache.forEach((entry, key) => {
+      const sc = JSON.parse(key);
+      entry.rows = entry.rows.filter((r) => !mine(r) || (r.archived && !this.scope.archive));
+      rows.forEach((r) => {
+        if (r.archived && !sc.archive) return;
+        if ((sc.grade && String(r.grade) !== String(sc.grade)) || (sc.section && String(r.section) !== String(sc.section))) return;
+        entry.rows.push(r);
+      });
+    });
+  }
 
   /** Opens the student list of one grade / section (from the Overview). */
   openScope({ grade = "", section = "" } = {}) {
@@ -261,7 +341,7 @@ export class StudentRecordView {
 
   async fetch(scope, archive) {
     const key = JSON.stringify({ ...scope, archive });
-    if (this.cache.has(key)) return this.cache.get(key);
+    if (this.cache.has(key)) { await this.applyPending(); return this.cache.get(key); }
     const sources = archive ? ["active", "archive"] : ["active"];
     let rows = [];
     let capped = false;
@@ -329,11 +409,31 @@ export class StudentRecordView {
       if (r.typedName && !g.names.includes(r.typedName)) g.names.push(r.typedName);
       g.rows.push(r);
     });
-    this.groups = [...byKey.values()].map((g) => ({
-      ...g,
-      perf: performance(g.rows),
-      latestMs: Math.max(0, ...g.rows.map((r) => r.submittedMs || 0)) || null
-    }));
+    const quizzes = [...teacher.quizzes.values()];
+    this.scopeQuizzes = new Map(); // quizzes assigned to anyone in scope, for the "Show" filter
+    this.groups = [...byKey.values()].map((g) => {
+      const perf = performance(g.rows);
+      const done = new Set(g.rows.filter((r) => r.submitted && !r.previous).map((r) => r.quizId));
+      const assigned = assignedQuizzes(g, quizzes, new Set(g.rows.map((r) => r.quizId)));
+      assigned.forEach((q) => this.scopeQuizzes.set(q.id, q));
+      const missing = new Set(assigned.filter((q) => !done.has(q.id)).map((q) => q.id));
+      const counted = g.rows.filter((r) => perf.countedIds.has(r.id));
+      return {
+        ...g,
+        perf,
+        submittedCount: done.size,
+        assignedCount: Math.max(assigned.length, done.size),
+        missing,
+        flags: {
+          failed: counted.some((r) => r.passed === false),
+          passed: counted.length > 0 && counted.every((r) => r.passed === true),
+          declined: g.rows.some((r) => r.review === "declined"),
+          ungraded: g.rows.some((r) => gradable(r) && r.grading !== "graded"),
+          in_progress: g.rows.some((r) => r.grading === "in_progress" && !r.archived && !r.previous)
+        },
+        latestMs: Math.max(0, ...g.rows.map((r) => r.submittedMs || 0)) || null
+      };
+    });
     const keys = new Set(this.groups.map((g) => g.key));
     [...this.selected].forEach((k) => { if (!keys.has(k)) this.selected.delete(k); });
   }
@@ -341,7 +441,20 @@ export class StudentRecordView {
   visibleGroups() {
     const term = this.$("search").value.trim().toLowerCase();
     const roll = term ? normalizeRoll(term) : null;
-    const list = term ? this.groups.filter((g) => (roll && g.rollNo === roll) || [g.name, ...g.names].some((n) => String(n).toLowerCase().includes(term))) : this.groups;
+    const sub = this.$("fsub").value;
+    const show = this.$("fshow").value;
+    const list = this.groups.filter((g) => {
+      if (term && !((roll && g.rollNo === roll) || [g.name, ...g.names].some((n) => String(n).toLowerCase().includes(term)))) return false;
+      if (sub !== "" && g.submittedCount !== Number(sub)) return false;
+      if (!show) return true;
+      if (show.startsWith("miss:")) return g.missing.has(show.slice(5));
+      switch (show) {
+        case "missing": return g.missing.size > 0;
+        case "complete": return g.missing.size === 0 && g.submittedCount > 0;
+        case "unregistered": return !g.student;
+        default: return !!g.flags[show];
+      }
+    });
     return sortRows(list, this.sort, {
       value: (g, k) => GROUP_VALUE[k](g),
       tieBreak: (a, b) => String(a.grade).localeCompare(String(b.grade), undefined, { numeric: true }) || Number(a.rollNo) - Number(b.rollNo)
@@ -352,8 +465,27 @@ export class StudentRecordView {
     return [this.scope.grade ? `Grade ${this.scope.grade}` : (isAdmin() ? "All grades" : "My classes"), this.scope.section && `Section ${this.scope.section}`].filter(Boolean).join(", ");
   }
 
+  /** Options of the Submitted and Show filters, from the students in scope. */
+  fillListFilters() {
+    const fsub = this.$("fsub"), fshow = this.$("fshow");
+    const max = Math.max(3, ...this.groups.map((g) => g.assignedCount));
+    const subVal = fsub.value;
+    fsub.innerHTML = '<option value="">Any</option>' + Array.from({ length: max + 1 }, (_, n) =>
+      `<option value="${n}">${n === 0 ? "None" : pluralize(n, "quiz", "quizzes")}</option>`).join("");
+    fsub.value = Number(subVal) <= max ? subVal : "";
+    const showVal = fshow.value;
+    const quizzes = [...(this.scopeQuizzes || new Map()).values()]
+      .sort((a, b) => String(a.grade).localeCompare(String(b.grade), undefined, { numeric: true }) || String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
+    fshow.innerHTML = SHOW_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("") +
+      (quizzes.length ? `<optgroup label="Has not submitted">${quizzes.map((q) => `<option value="miss:${escapeHtml(q.id)}">${escapeHtml(q.title || q.id)}${q.grade && !this.scope.grade ? ` (Grade ${escapeHtml(q.grade)})` : ""}</option>`).join("")}</optgroup>` : "");
+    fshow.value = showVal;
+    if (fshow.value !== showVal) fshow.value = "";
+  }
+
   renderList() {
     if (this.current) return;
+    this.fillListFilters();
+    this.$("fclear").hidden = !(this.$("fsub").value || this.$("fshow").value || this.$("search").value);
     const list = this.visibleGroups();
     this.listPage = clampPage(this.listPage || 0, list.length, this.listSize);
     const pageList = pageSlice(list, this.listPage, this.listSize);
@@ -388,7 +520,7 @@ export class StudentRecordView {
         ${bulk ? this.bulkBarHtml(list) : ""}
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr>${bulk ? `<th class="sel-col"><input type="checkbox" data-sel-page aria-label="Select all students on this page"${pageAll ? " checked" : ""}></th>` : ""}<th data-sort="name">Student</th><th data-sort="rollNum" class="num">Roll</th><th data-sort="grade">Grade</th><th data-sort="section">Section</th><th data-sort="attempted" class="num" title="Quizzes attempted">Quizzes</th><th data-sort="counted" class="num" title="Graded, not declined, latest attempt per quiz">Counted</th><th data-sort="overall" class="num" title="Total marks ÷ total possible">Overall</th><th data-sort="average" class="num" title="Mean of quiz percentages">Average</th><th data-sort="latestMs">Last submitted</th><th class="actions-col"></th></tr></thead>
+            <thead><tr>${bulk ? `<th class="sel-col"><input type="checkbox" data-sel-page aria-label="Select all students on this page"${pageAll ? " checked" : ""}></th>` : ""}<th data-sort="name">Student</th><th data-sort="rollNum" class="num">Roll</th><th data-sort="grade">Grade</th><th data-sort="section">Section</th><th data-sort="attempted" class="num" title="Submitted / assigned">Quizzes</th><th data-sort="counted" class="num" title="Graded, not declined, latest attempt per quiz">Counted</th><th data-sort="overall" class="num" title="Total marks ÷ total possible">Overall</th><th data-sort="average" class="num" title="Mean of quiz percentages">Average</th><th data-sort="latestMs">Last submitted</th><th class="actions-col"></th></tr></thead>
             <tbody>${pageList.map((g) => {
               const other = g.names.filter((n) => n !== g.name);
               const on = bulk && this.selected.has(g.key);
@@ -400,14 +532,14 @@ export class StudentRecordView {
                 <td class="num">${escapeHtml(g.rollNo)}</td>
                 <td>${escapeHtml(g.grade)}</td>
                 <td>${escapeHtml(g.section)}</td>
-                <td class="num">${g.perf.attempted}</td>
+                <td class="num">${g.submittedCount}/${g.assignedCount}</td>
                 <td class="num">${g.perf.counted}</td>
                 <td class="num">${fmt(g.perf.overallPercent, "%")}</td>
                 <td class="num">${fmt(g.perf.averagePercent, "%")}</td>
                 <td class="small nowrap">${g.latestMs ? escapeHtml(formatDateTime(new Date(g.latestMs))) : "—"}</td>
                 <td class="col-actions">${this.rowMenu(g)}</td>
               </tr>`;
-            }).join("") || `<tr><td colspan="${bulk ? 11 : 10}" class="empty">No student matches this search.</td></tr>`}</tbody>
+            }).join("") || `<tr><td colspan="${bulk ? 11 : 10}" class="empty">No student matches these filters.</td></tr>`}</tbody>
           </table>
         </div>
         ${pagerHtml({ page: this.listPage, size: this.listSize, total: list.length, label: "students", sizeKey: "students" })}
@@ -601,7 +733,7 @@ export class StudentRecordView {
 
   /** Records changed elsewhere: re-read what is on screen, without a loading screen. */
   async liveUpdate(ids) {
-    this.cache.clear();
+    this.invalidate(ids);
     if (this.el.closest(".tab-panel")?.hidden) { this.loadedKey = null; return; }
     if (this.current && this.detailWho) {
       const w = this.detailWho;
@@ -615,7 +747,7 @@ export class StudentRecordView {
     }
     if (!this.loadedKey) return;
     // The class list re-reads whole classes: at most once a minute during live updates.
-    if (!ids) { await this.load({ quiet: true }); return; }
+    if (!ids || [...ids].every((id) => !String(id).includes("?"))) { await this.load({ quiet: true }); return; } // cheap: only the changed records are read
     if (this.reloadTimer) return;
     const wait = Math.max(0, 60000 - (Date.now() - (this.reloadedAt || 0)));
     this.reloadTimer = setTimeout(() => {
@@ -650,6 +782,7 @@ export class StudentRecordView {
       const recs = await fetchStudentRecords(who, { archive: this.scope.archive });
       if (token !== this.current) return; // the user went back or opened someone else meanwhile
       const rows = recs.map((r) => ({ ...toRow(r.attempt, r.result, r.source === "archive"), archived: r.source === "archive" }));
+      this.patchStudentRows(who, rows);
       this.renderDetail(student, who, rows);
     } catch (err) {
       console.error(err);
@@ -864,7 +997,8 @@ export class StudentRecordView {
       appNotice(`Grading ${pluralize(list.length, "test")}…`, "info");
       clearKeyCache();
       const existing = new Map(list.filter((r) => r.result).map((r) => [r.id, r.result]));
-      const { graded, skipped } = await gradeAttempts(list.map((r) => r.attempt), existing, teacher.settings.passPercent);
+      const { graded, skipped } = await gradeAttempts(list.map((r) => r.attempt), existing, teacher.settings.passPercent,
+        (d, t) => appNotice(`Grading ${d} of ${t}…`, "info"));
       appNotice(`Graded ${pluralize(graded, "test")}.${skipped.length ? ` ${skipped.length} could not be graded because the quiz has no answer key.` : ""}`, skipped.length ? "warning" : "success");
     } else if (act === "submit-expired") {
       const list = rows.filter((r) => r.grading === "in_progress" && !r.archived && !r.previous);
@@ -885,8 +1019,8 @@ export class StudentRecordView {
       await setReviewStatus(list, value, act === "decline" ? "Declined by teacher" : "");
       appNotice(`Marked as ${{ accepted: "accepted", declined: "declined", pending: "pending review" }[value]}.`, "success");
     }
-    this.cache.clear();
-    this.onChanged?.();
+    // The quiet reopen below re-reads this student and updates the loaded lists.
+    this.onChanged?.(rows.map((r) => r.id));
     await this.openStudent(this.detailStudent ? { student: this.detailStudent } : this.detailWho, { quiet: true });
   }
 
@@ -961,7 +1095,7 @@ export class StudentRecordView {
     if (!act) return;
     act.closest("details")?.removeAttribute("open");
     switch (act.dataset.act) {
-      case "back": this.current = null; this.$("detail").hidden = true; this.$("list").hidden = false; if (this.loadedKey) this.renderList(); else this.load(); /* opened from a link: the list was never loaded */ if (/^#(history|student)/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); break;
+      case "back": this.current = null; this.$("detail").hidden = true; this.$("list").hidden = false; if (this.loadedKey) this.load({ quiet: true }); else this.load(); /* from the kept list: only changed records are read */ /* opened from a link: the list was never loaded */ if (/^#(history|student)/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); break;
       case "migrate": this.run(() => this.migrate()); break;
       case "repair": this.run(() => this.repair()); break;
       case "grade-student": this.run(() => this.recordAction("grade", this.detailAll.filter((r) => r.grading !== "graded"))); break;
