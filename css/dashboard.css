@@ -1310,10 +1310,11 @@ th:last-child > .col-grip { right: 0; }
 .toolbar-card .qtoolbar { margin: 0; }
 .qdates .cdate { width: 124px; }
 .qdates .cdate-button { min-height: var(--control-sm); font-size: 0.875rem; }
-.qcols .hscroll-bar { display: none; } /* tables scroll sideways by themselves; fewer buttons in the toolbar */
+.quiz-table-card .col-pick-count { display: none; } /* Quizzes: no "7/13" on the columns button */
 
 /* Student record filters (v3.7): fields on one row, actions on a second row */
 .filters-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .filters-actions .grow { flex: 1 1 auto; }
 .filters-actions .check { margin: 0; }
 .table-actions .qcols { display: inline-flex; }
+.qsearch.qsearch-wide { flex: 2 1 300px; max-width: 460px; }

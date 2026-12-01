@@ -993,3 +993,10 @@ Tests: 18 browser checks (`e2e37b.mjs`).
 - **Edit quiz** is now a wide two-column dialog (Details | Timing and marks) that fits without scrolling on a normal screen, and stacks on phones.
 - **Student record summary** is one plain strip (Quizzes, Marks, Overall, Average, Passed) instead of five coloured cards; explanations moved to Help (*View student records*) and to tooltips.
 - **Toolbars.** Quizzes, Analysis, Sharing, Requests, Teachers and the portal tables use one toolbar row: search on the left, unlabeled pickers, then count, columns, refresh and actions on the right. Quiz tabs show no counts or owner names (hover a tab), and the columns button has no "7/13" count. Results and Student record keep their earlier dashboard layout (grade chips, labelled filters); Student record now has Search first and its buttons on a row of their own.
+
+### Follow-up fixes (also 3.7)
+
+- **Scroll arrows are back** above every wide table (‹ ›), and the columns button shows "8/9" again when columns are hidden (not on Quizzes).
+- **Student record list** is back to the original filters card (Grade, Section, Submitted, Show, Search, Include archived, Refresh, Add student) with the count and Print/Export above the table; **Results** is back to its original layout with the columns button on its own row.
+- **Retake from the student page:** each quiz row on a student's page has a **Retake** button next to Answers (not for archived or previous attempts). It asks first, then works like *Allow retake* on the full record.
+- **Add teacher:** wider search (name or username) plus Grade, Section and Status (Active / Deactivated) filters, with an "X of N teachers" count.

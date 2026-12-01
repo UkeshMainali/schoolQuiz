@@ -11,7 +11,8 @@
 //        answer sheet, grade and review, and send requests for the rest.
 // Both roles can open a test's answer sheet right here and grade it.
 
-import { fetchStudentRecords, fetchRecordsByIds, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents } from "./records.js";
+import { fetchStudentRecords, fetchRecordsByIds, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents, allowRetake } from "./records.js";
+import { db, doc, getDocFromServer } from "./firebase.js";
 import { gradeAttempts, gradeAttempt, loadAnswerKey, clearKeyCache } from "./grading.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
 import { toRow } from "./recordsView.js";
@@ -83,16 +84,13 @@ export class StudentRecordView {
       <div data-h="setup"></div>
       <div class="card filters-card">
         <div class="filters">
-          <label class="stack-field grow"><span>Search</span><input type="search" data-h="search" placeholder="Name or roll no."></label>
           <label class="stack-field"><span>Grade</span><select data-h="grade"></select></label>
           <label class="stack-field"><span>Section</span><select data-h="section"></select></label>
           <label class="stack-field"><span>Submitted</span><select data-h="fsub"><option value="">Any</option></select></label>
           <label class="stack-field"><span>Show</span><select data-h="fshow">${SHOW_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></label>
-        </div>
-        <div class="filters-actions">
+          <label class="stack-field grow"><span>Search</span><input type="search" data-h="search" placeholder="Name or roll no."></label>
           ${isAdmin() ? '<label class="check inline"><input type="checkbox" data-h="archive"> Include archived</label>' : ""}
-          <button type="button" class="btn btn-ghost" data-h="fclear" hidden>Clear filters</button>
-          <span class="grow"></span>
+          <button type="button" class="btn btn-ghost" data-h="fclear" hidden>Clear</button>
           <button type="button" class="btn" data-h="refresh" data-icon="rotate">Refresh</button>
           ${isAdmin() ? '<button type="button" class="btn btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
         </div>
@@ -518,11 +516,11 @@ export class StudentRecordView {
       <div class="card table-card">
         <div class="table-head">
           <span class="small muted" data-h="count">${pluralize(list.length, "student")}${list.length !== this.groups.length ? ` of ${this.groups.length}` : ""}${this.capped ? " (first 3,000 records only: choose a section)" : ""}</span>
-          <div class="table-actions"><span class="qcols" data-picker-slot="stu-cols"></span>${adminTools}</div>
+          <div class="table-actions">${adminTools}</div>
         </div>
         ${bulk ? this.bulkBarHtml(list) : ""}
         <div class="table-wrap">
-          <table class="data-table" data-picker-slot="stu-cols">
+          <table class="data-table">
             <thead><tr>${bulk ? `<th class="sel-col"><input type="checkbox" data-sel-page aria-label="Select all students on this page"${pageAll ? " checked" : ""}></th>` : ""}<th data-sort="name">Student</th><th data-sort="rollNum" class="num">Roll</th><th data-sort="grade">Grade</th><th data-sort="section">Section</th><th data-sort="attempted" class="num" title="Submitted / assigned">Quizzes</th><th data-sort="counted" class="num" title="Graded, not declined, latest attempt per quiz">Counted</th><th data-sort="overall" class="num" title="Total marks ÷ total possible">Overall</th><th data-sort="average" class="num" title="Mean of quiz percentages">Average</th><th data-sort="latestMs">Last submitted</th><th class="actions-col"></th></tr></thead>
             <tbody>${pageList.map((g) => {
               const other = g.names.filter((n) => n !== g.name);
@@ -906,6 +904,7 @@ export class StudentRecordView {
               <td class="num">${r.focusLossCount ? `<span class="pill ${r.focusLossCount >= 3 ? "pill-warn" : "pill-plain"}">${r.focusLossCount}</span>` : '<span class="muted">0</span>'}</td>
               <td class="col-actions"><div class="row-buttons">
                 <button type="button" class="btn btn-small" data-sheet="${escapeHtml(r.id)}" data-icon="file-lines" title="Answer sheet">Answers</button>
+                ${!r.archived && !r.previous ? `<button type="button" class="btn btn-small" data-ract="retake" data-id="${escapeHtml(r.id)}" data-icon="rotate-left" title="Let the student take this quiz again">Retake</button>` : ""}
                 ${this.detailMenu(r)}</div></td>
             </tr>`).join("")}</tbody>
           </table>
@@ -995,7 +994,19 @@ export class StudentRecordView {
 
   /** Grade / accept / decline from the student record (teachers too, for their own classes). */
   async recordAction(act, rows) {
-    if (act === "grade") {
+    if (act === "retake") {
+      const r = rows[0];
+      if (!r || r.archived || r.previous) return;
+      const ok = await confirmDialog({ title: `Allow ${r.studentName} to take "${r.quizTitle}" again?`, text: "The current attempt is kept as a previous attempt.", okText: "Allow retake" });
+      if (!ok) return;
+      // Copy exactly what the server has now (the student may have saved since this page loaded).
+      const [aSnap, rSnap] = await Promise.all([getDocFromServer(doc(db, "attempts", r.id)), getDocFromServer(doc(db, "results", r.id))]);
+      if (!aSnap.exists()) { appNotice("This record was archived, deleted or already moved for a retake.", "warning"); }
+      else {
+        await allowRetake({ id: r.id, attempt: { id: aSnap.id, ...aSnap.data() }, result: rSnap.exists() ? { id: rSnap.id, ...rSnap.data() } : null });
+        appNotice(`${r.studentName} can take "${r.quizTitle}" again. The old attempt is kept as a previous attempt.`, "success");
+      }
+    } else if (act === "grade") {
       const list = rows.filter(gradable);
       if (!list.length) { appNotice("Nothing to grade here.", "info"); return; }
       appNotice(`Grading ${pluralize(list.length, "test")}…`, "info");

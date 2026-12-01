@@ -170,7 +170,6 @@ export class RecordsView {
         <div class="table-head">
           <span class="small muted" data-count></span>
           <div class="table-actions">
-            <span class="qcols" data-picker-slot="rec-cols"></span>
             ${admin ? menu("Print", "filtered", [["print", "Results by student (shown)"], ["sheets", "Answer sheets by student (shown)"]]) : ""}
             ${admin ? menu("Export", "filtered", [["csv", "Summary CSV (shown)"], ["detailcsv", "Detailed CSV with answers (shown)"], ["backup", "Backup file, JSON (shown)"]]) : ""}
             <details class="menu menu-right">
@@ -210,7 +209,7 @@ export class RecordsView {
         </div>
 
         <div class="table-wrap">
-          <table class="data-table records-table" data-picker-slot="rec-cols">
+          <table class="data-table records-table">
             <thead>
               <tr>
                 <th class="col-check"><input type="checkbox" data-act="select-all" aria-label="Select all shown records"></th>

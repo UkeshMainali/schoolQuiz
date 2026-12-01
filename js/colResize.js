@@ -302,8 +302,7 @@ function renderPicker(picker, table) {
   const btn = picker.querySelector(".col-pick-btn");
   btn.setAttribute("aria-expanded", String(expanded));
   btn.classList.toggle("is-filtered", shown < cols.length);
-  btn.querySelector(".col-pick-count").textContent = ""; // v3.7: no count on the button (the tooltip has it)
-  btn.title = shown < cols.length ? `Columns: ${shown} of ${cols.length} shown` : "Columns";
+  btn.querySelector(".col-pick-count").textContent = shown < cols.length ? `${shown}/${cols.length}` : "";
   const pills = picker.querySelector(".col-pills");
   pills.hidden = !expanded;
   if (!expanded) { pills.innerHTML = ""; return; }

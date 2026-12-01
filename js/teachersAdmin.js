@@ -95,7 +95,11 @@ export class TeachersAdmin {
       <div class="card table-card">
         <div class="card-head"><div><h2>Teachers</h2></div></div>
         <div class="qtoolbar">
-          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-t="search" placeholder="Search" aria-label="Search teachers by name or username"></label>
+          <label class="qsearch qsearch-wide"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-t="search" placeholder="Search name or username" aria-label="Search teachers by name or username"></label>
+          <div class="qfilter"><select data-t="fgrade" aria-label="Grade"></select></div>
+          <div class="qfilter" data-t="fsec-wrap" hidden><select data-t="fsec" aria-label="Section"></select></div>
+          <div class="qfilter"><select data-t="fstatus" aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="disabled">Deactivated</option></select></div>
+          <button type="button" class="btn btn-small btn-ghost" data-t="fclear" hidden>Clear</button>
           <div class="qtoolbar-end">
             <span class="muted small qcount" data-t="count"></span>
             <span class="qcols" data-picker-slot="tch-cols"></span>
@@ -123,6 +127,10 @@ export class TeachersAdmin {
     });
     this.el.querySelector("#tUser").addEventListener("input", (e) => { e.target.value = e.target.value.toLowerCase().replace(/\s+/g, ""); });
     this.$("search").addEventListener("input", () => this.render());
+    this.$("fgrade").addEventListener("change", () => { this.$("fsec").value = ""; this.render(); });
+    this.$("fsec").addEventListener("change", () => this.render());
+    this.$("fstatus").addEventListener("change", () => this.render());
+    this.$("fclear").addEventListener("click", () => { ["search", "fgrade", "fsec", "fstatus"].forEach((k) => { this.$(k).value = ""; }); this.render(); });
     this.$("refresh").addEventListener("click", () => this.load());
     this.el.querySelector(".teacher-table thead").addEventListener("click", (e) => {
       const th = e.target.closest("th[data-sort]");
@@ -163,10 +171,40 @@ export class TeachersAdmin {
     }
   }
 
+  /** Grade / section filter options from School settings (v3.7). */
+  fillTeacherFilters() {
+    const gSel = this.$("fgrade"), sSel = this.$("fsec");
+    const g = gSel.value, sec = sSel.value;
+    const grades = teacher.settings.grades || [];
+    gSel.innerHTML = '<option value="">All grades</option>' + grades.map((x) => `<option value="${escapeHtml(x)}">Grade ${escapeHtml(x)}</option>`).join("") + '<option value="-">No classes</option>';
+    gSel.value = g;
+    if (gSel.value !== g) gSel.value = "";
+    const showSec = gSel.value && gSel.value !== "-";
+    this.$("fsec-wrap").hidden = !showSec;
+    sSel.innerHTML = '<option value="">All sections</option>' + (showSec ? sectionsFor(teacher.settings, gSel.value) : []).map((x) => `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join("");
+    sSel.value = sec;
+    if (sSel.value !== sec) sSel.value = "";
+  }
+
   render() {
+    this.fillTeacherFilters();
     const term = this.$("search").value.trim().toLowerCase();
-    const rows = sortRows(this.list.filter((t) => !term || String(t.name).toLowerCase().includes(term) || String(t.username).includes(term)), this.sort, { value: (t, k) => VALUE[k](t) });
-    this.$("count").textContent = pluralize(this.list.length, "teacher");
+    const fg = this.$("fgrade").value, fs = this.$("fsec").value, fst = this.$("fstatus").value;
+    const matches = (t) => {
+      if (term && !(String(t.name).toLowerCase().includes(term) || String(t.username).toLowerCase().includes(term))) return false;
+      if (fst && (t.status === "disabled" ? "disabled" : "active") !== fst) return false;
+      const cls = cleanClasses(t.classes);
+      if (fg === "-") return Object.keys(cls).length === 0;
+      if (fg) {
+        if (!(fg in cls)) return false;
+        if (fs && cls[fg].length && !cls[fg].includes(fs)) return false; // an empty list = every section
+      }
+      return true;
+    };
+    const shown = this.list.filter(matches);
+    const rows = sortRows(shown, this.sort, { value: (t, k) => VALUE[k](t) });
+    this.$("fclear").hidden = !(term || fg || fs || fst);
+    this.$("count").textContent = shown.length === this.list.length ? pluralize(this.list.length, "teacher") : `${shown.length} of ${pluralize(this.list.length, "teacher")}`;
     paintSortHeaders(this.el.querySelector(".teacher-table"), this.sort);
     this.$("body").innerHTML = rows.map((t) => {
       const uid = escapeHtml(t.uid);
@@ -191,7 +229,7 @@ export class TeachersAdmin {
           </details>
         </td>
       </tr>`;
-    }).join("") || `<tr><td colspan="6" class="empty">${this.list.length ? "No teacher matches this search." : "No teachers yet. Add one above."}</td></tr>`;
+    }).join("") || `<tr><td colspan="6" class="empty">${this.list.length ? "No teacher matches these filters." : "No teachers yet. Add one above."}</td></tr>`;
   }
 
   setError(key, msg, root = this.el) {

@@ -94,7 +94,7 @@ const TEACHER = [
       "Nothing is saved: no attempt, result or statistic is created or changed, and there is no exam timer (the optional activity timer only counts down)."
     ])],
     ["Allow or stop retakes", bullets([
-      "Open a student's result (Results → the student's name) and choose <b>More → Allow retake</b>.",
+      "Open a student's result (Results → the student's name) and choose <b>More → Allow retake</b>, or press <b>Retake</b> on the quiz row of the student's page in <b>Student record</b>.",
       "The old attempt is kept as a <i>previous attempt</i> and the student can start again.",
       "If you do nothing, each student can take each quiz once."
     ])],
@@ -184,7 +184,7 @@ const ADMIN = [
   ]],
   ["Teachers", [
     ["Create teacher accounts", steps([
-      "Open <b>Add teacher</b>.",
+      "Open <b>Add teacher</b>. Search by name or username, and filter by grade, section or status (active or deactivated).",
       "Type the teacher's name, a username (small letters, numbers, dot, dash) and an initial password (8 characters or more).",
       "Tick the sections they teach in each grade. A teacher can have one section, several sections, or several grades.",
       "Press <b>Create teacher</b> and give the username and password to the teacher privately."
