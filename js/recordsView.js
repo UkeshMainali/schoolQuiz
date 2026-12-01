@@ -142,6 +142,16 @@ export class RecordsView {
       </details>`;
     this.el.innerHTML = `
       ${a ? '<div class="section-title"><h2>Archived records</h2></div>' : ""}
+      <div class="browse card">
+        <div class="browse-row"><span class="browse-label">Grade</span><div class="chips" data-level="grade"></div></div>
+        <div class="browse-row" data-row="section"><span class="browse-label">Section</span><div class="chips" data-level="section"></div></div>
+        <div class="browse-row"><label class="browse-label" for="${this.source}-quiz">Quiz</label>
+          <select id="${this.source}-quiz" class="scope-quiz"></select>
+          <button type="button" class="btn btn-small" data-act="refresh">Refresh</button>
+          <span class="small muted data-info"></span>
+        </div>
+      </div>
+
       ${a ? "" : '<div class="summary-grid compact" data-summary></div>'}
       ${a ? "" : `<div class="notice notice-warning grade-banner" data-grade-banner hidden>
         <span data-grade-text></span>
@@ -149,31 +159,23 @@ export class RecordsView {
       </div>`}
 
       <div class="card table-card records-card">
-        <div class="qtoolbar">
-          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-filter="search" placeholder="Search" aria-label="Search by name or roll number"></label>
-          <div class="qfilter"><select data-scope="grade" aria-label="Grade"></select></div>
-          <div class="qfilter" data-row="section" hidden><select data-scope="section" aria-label="Section"></select></div>
-          <div class="qfilter qfilter-wide"><select id="${this.source}-quiz" class="scope-quiz" aria-label="Quiz"></select></div>
-          <div class="qfilter"><select data-filter="status" aria-label="Status">${STATUS_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></div>
-          <div class="qdates"><input type="date" data-filter="from" aria-label="Submitted from" title="Submitted from" data-placeholder="From"><span aria-hidden="true">–</span><input type="date" data-filter="to" aria-label="Submitted to" title="Submitted to" data-placeholder="To"></div>
-          <button type="button" class="btn btn-small btn-ghost" data-act="clear-filters" hidden>Clear</button>
-          <div class="qtoolbar-end">
-            <span class="small muted qcount" data-count></span>
-            <span class="small muted data-info" aria-live="polite"></span>
+        <div class="filters">
+          <label class="stack-field grow"><span>Search</span><input type="search" data-filter="search" placeholder="Name or roll no." aria-label="Search by name or roll number"></label>
+          <label class="stack-field"><span>Status</span><select data-filter="status" aria-label="Status">${STATUS_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></label>
+          <label class="stack-field date-field"><span>Submitted from</span><input type="date" data-filter="from" aria-label="Submitted from"></label>
+          <label class="stack-field date-field"><span>To</span><input type="date" data-filter="to" aria-label="Submitted to"></label>
+          <button type="button" class="btn btn-ghost" data-act="clear-filters" hidden>Clear</button>
+        </div>
+
+        <div class="table-head">
+          <span class="small muted" data-count></span>
+          <div class="table-actions">
             <span class="qcols" data-picker-slot="rec-cols"></span>
-            <button type="button" class="btn btn-small btn-icon" data-act="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
+            ${admin ? menu("Print", "filtered", [["print", "Results by student (shown)"], ["sheets", "Answer sheets by student (shown)"]]) : ""}
+            ${admin ? menu("Export", "filtered", [["csv", "Summary CSV (shown)"], ["detailcsv", "Detailed CSV with answers (shown)"], ["backup", "Backup file, JSON (shown)"]]) : ""}
             <details class="menu menu-right">
               <summary class="btn btn-small">More</summary>
               <div class="menu-list">
-                ${admin ? `
-                <div class="menu-label">Print (all shown)</div>
-                <button type="button" data-act="print-filtered">Results by student</button>
-                <button type="button" data-act="sheets-filtered">Answer sheets by student</button>
-                <div class="menu-label">Export (all shown)</div>
-                <button type="button" data-act="csv-filtered">Summary CSV</button>
-                <button type="button" data-act="detailcsv-filtered">Detailed CSV with answers</button>
-                <button type="button" data-act="backup-filtered">Backup file (JSON)</button>
-                <div class="menu-label">Change all shown</div>` : ""}
                 ${a ? `
                 <button type="button" data-act="restore-filtered">Restore all shown</button>
                 <button type="button" data-act="delete-filtered" class="danger">Permanently delete all shown…</button>` : admin ? `
@@ -254,7 +256,9 @@ export class RecordsView {
     this.$("[data-pager]").innerHTML = "";
   }
 
-  stamp() { return ""; }
+  stamp() {
+    return `updated ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  }
 
   /** Starts over for the current scope: the count, then page 1 (or everything if sorting or filtering is on). */
   async load() {
@@ -490,8 +494,23 @@ export class RecordsView {
     }
   }
 
-  /** v3.7: the grade and section pickers show no counts, so nothing is read here. */
-  loadCounts() { this.renderBrowse(); }
+  /** Small count queries for the Grade / Section chips. */
+  async loadCounts() {
+    try {
+      const grades = myGrades(teacher.settings);
+      const gCounts = await Promise.all(grades.map((g) => countAttempts(this.source, { grade: g, quizId: this.scope.quizId })));
+      this.counts.grades = new Map(grades.map((g, i) => [g, gCounts[i]]));
+      this.counts.sections = new Map();
+      if (this.scope.grade) {
+        const secs = this.sectionChoices();
+        const sCounts = await Promise.all(secs.map((s) => countAttempts(this.source, { grade: this.scope.grade, section: s, quizId: this.scope.quizId })));
+        this.counts.sections = new Map(secs.map((s, i) => [s, sCounts[i]]));
+      }
+      this.renderBrowse();
+    } catch (err) {
+      console.warn("Counts unavailable", err);
+    }
+  }
 
   sectionChoices() {
     const g = this.scope.grade;
@@ -558,22 +577,21 @@ export class RecordsView {
 
   renderBrowse() {
     const s = this.scope;
-    const opt = (value, label, cur) => `<option value="${escapeHtml(value)}"${(cur || "") === value ? " selected" : ""}>${escapeHtml(label)}</option>`;
+    const chip = (level, value, label, count) =>
+      `<button type="button" class="chip${(s[level] || "") === value ? " active" : ""}" data-scope-${level}="${escapeHtml(value)}">${escapeHtml(label)}${count !== undefined ? ` <span class="chip-count">${count}</span>` : ""}</button>`;
     const grades = myGrades(teacher.settings);
     if (s.grade && !grades.includes(s.grade)) { s.grade = ""; s.section = ""; }
-    const gradeSel = this.$('[data-scope="grade"]');
-    gradeSel.innerHTML = opt("", isAdmin() ? "All grades" : "All my classes", s.grade) + grades.map((g) => opt(g, `Grade ${g}`, s.grade)).join("");
-    gradeSel.value = s.grade || "";
+    this.$('[data-level="grade"]').innerHTML = chip("grade", "", isAdmin() ? "All grades" : "All my classes") +
+      grades.map((g) => chip("grade", g, `Grade ${g}`, this.counts.grades.get(g))).join("");
     const secRow = this.$('[data-row="section"]');
     secRow.hidden = !s.grade;
     if (s.grade) {
-      const secSel = this.$('[data-scope="section"]');
-      secSel.innerHTML = opt("", "All sections", s.section) + this.sectionChoices().map((x) => opt(x, x, s.section)).join("");
-      secSel.value = s.section || "";
+      this.$('[data-level="section"]').innerHTML = chip("section", "", "All sections") +
+        this.sectionChoices().map((x) => chip("section", x, x, this.counts.sections.get(x))).join("");
     }
     const quizSel = this.$(".scope-quiz");
     const quizzes = sortedQuizzes({ grade: s.grade, includeArchived: true });
-    quizSel.innerHTML = `<option value="">All quizzes</option>` +
+    quizSel.innerHTML = `<option value="">All quizzes${s.grade ? ` for Grade ${escapeHtml(s.grade)}` : ""}</option>` +
       quizzes.map((q) => `<option value="${escapeHtml(q.id)}">${escapeHtml(q.title)}${q.grade && !s.grade ? ` (Grade ${escapeHtml(q.grade)})` : ""}${q.archived ? " [archived]" : ""}</option>`).join("");
     if (s.quizId && !quizzes.some((q) => q.id === s.quizId)) {
       quizSel.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(s.quizId)}">${escapeHtml(quizTitle(s.quizId))}</option>`);
@@ -701,7 +719,8 @@ export class RecordsView {
   }
 
   renderSummaryPlaceholder() {
-    this.$("[data-summary]").innerHTML = `<div class="summary-lazy"><button type="button" class="btn btn-small btn-ghost" data-act="load-summary" data-icon="chart-simple">Show summary</button></div>`;
+    this.$("[data-summary]").innerHTML = `<div class="summary-lazy card"><span class="small muted">The summary uses all ${pluralize(this.total, "record")}.</span>
+      <button type="button" class="btn btn-small" data-act="load-summary">Show summary</button></div>`;
     this.$("[data-grade-banner]").hidden = true;
   }
 

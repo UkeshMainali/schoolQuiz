@@ -1304,20 +1304,16 @@ th:last-child > .col-grip { right: 0; }
 .qtools { display: inline-flex; align-items: center; gap: 6px; }
 .qtoolbar-end .menu > summary { white-space: nowrap; }
 .qtoolbar .data-info:empty { display: none; }
-.sr-list-card:has(> [data-h="list"][hidden]) { display: none; }
-.sr-list-card > [data-h="list"] > .empty { padding: 28px 0 32px; }
-.summary-lazy { padding: 0; justify-content: flex-start; }
 @media (max-width: 640px) { .qdates { flex: 1 1 100%; } .qdates input { flex: 1 1 0; width: auto; } }
 .toolbar-card { padding: 14px 16px; }
 .toolbar-card .qtoolbar, .card-head + .qtoolbar { margin: 0 0 14px; }
 .toolbar-card .qtoolbar { margin: 0; }
 .qdates .cdate { width: 124px; }
 .qdates .cdate-button { min-height: var(--control-sm); font-size: 0.875rem; }
-.records-card .qcount { display: none; } /* the pager below shows the count */
-.records-card .qsearch { max-width: 240px; }
-.records-card .qfilter { max-width: 170px; }
-.records-card .qfilter-wide { max-width: 210px; }
 .qcols .hscroll-bar { display: none; } /* tables scroll sideways by themselves; fewer buttons in the toolbar */
-.sr-list-card .qsearch { max-width: 220px; }
-.sr-list-card .qfilter { max-width: 170px; }
-.sr-list-card .qfilter-wide { max-width: 210px; }
+
+/* Student record filters (v3.7): fields on one row, actions on a second row */
+.filters-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.filters-actions .grow { flex: 1 1 auto; }
+.filters-actions .check { margin: 0; }
+.table-actions .qcols { display: inline-flex; }

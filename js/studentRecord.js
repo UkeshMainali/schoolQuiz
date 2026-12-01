@@ -81,24 +81,23 @@ export class StudentRecordView {
     this.scope = { grade: saved.grade || "", section: saved.section || "", archive: isAdmin() && saved.archive !== false };
     this.el.innerHTML = `
       <div data-h="setup"></div>
-      <div class="card table-card sr-list-card">
-        <div class="qtoolbar">
-          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-h="search" placeholder="Search" aria-label="Search by name or roll number"></label>
-          <div class="qfilter"><select data-h="grade" aria-label="Grade"></select></div>
-          <div class="qfilter"><select data-h="section" aria-label="Section"></select></div>
-          <div class="qfilter"><select data-h="fsub" aria-label="Quizzes submitted"><option value="">Submitted: any</option></select></div>
-          <div class="qfilter qfilter-wide"><select data-h="fshow" aria-label="Show">${SHOW_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></div>
-          ${isAdmin() ? '<label class="qcheck"><input type="checkbox" data-h="archive"> Archived</label>' : ""}
-          <button type="button" class="btn btn-small btn-ghost" data-h="fclear" hidden>Clear</button>
-          <div class="qtoolbar-end">
-            <span class="qtools" data-h="tools"></span>
-            <span class="qcols" data-picker-slot="stu-cols"></span>
-            <button type="button" class="btn btn-small btn-icon" data-h="refresh" data-icon="none" aria-label="Refresh" title="Refresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>
-            ${isAdmin() ? '<button type="button" class="btn btn-small btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
-          </div>
+      <div class="card filters-card">
+        <div class="filters">
+          <label class="stack-field grow"><span>Search</span><input type="search" data-h="search" placeholder="Name or roll no."></label>
+          <label class="stack-field"><span>Grade</span><select data-h="grade"></select></label>
+          <label class="stack-field"><span>Section</span><select data-h="section"></select></label>
+          <label class="stack-field"><span>Submitted</span><select data-h="fsub"><option value="">Any</option></select></label>
+          <label class="stack-field"><span>Show</span><select data-h="fshow">${SHOW_FILTERS.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join("")}</select></label>
         </div>
-        <div data-h="list"></div>
+        <div class="filters-actions">
+          ${isAdmin() ? '<label class="check inline"><input type="checkbox" data-h="archive"> Include archived</label>' : ""}
+          <button type="button" class="btn btn-ghost" data-h="fclear" hidden>Clear filters</button>
+          <span class="grow"></span>
+          <button type="button" class="btn" data-h="refresh" data-icon="rotate">Refresh</button>
+          ${isAdmin() ? '<button type="button" class="btn btn-primary" data-h="add" data-icon="user-plus">Add student</button>' : ""}
+        </div>
       </div>
+      <div data-h="list"></div>
       <div data-h="detail" hidden></div>`;
     this.$ = (k) => this.el.querySelector(`[data-h="${k}"]`);
     this.$("grade").addEventListener("change", () => { this.scope.grade = this.$("grade").value; this.scope.section = ""; this.fillSections(); this.load(); });
@@ -474,8 +473,8 @@ export class StudentRecordView {
     const fsub = this.$("fsub"), fshow = this.$("fshow");
     const max = Math.max(3, ...this.groups.map((g) => g.assignedCount));
     const subVal = fsub.value;
-    fsub.innerHTML = '<option value="">Submitted: any</option>' + Array.from({ length: max + 1 }, (_, n) =>
-      `<option value="${n}">Submitted: ${n === 0 ? "none" : n}</option>`).join("");
+    fsub.innerHTML = '<option value="">Any</option>' + Array.from({ length: max + 1 }, (_, n) =>
+      `<option value="${n}">${n === 0 ? "None" : pluralize(n, "quiz", "quizzes")}</option>`).join("");
     fsub.value = Number(subVal) <= max ? subVal : "";
     const showVal = fshow.value;
     const quizzes = [...(this.scopeQuizzes || new Map()).values()]
@@ -497,24 +496,30 @@ export class StudentRecordView {
     const pageAll = pageList.length > 0 && pageList.every((g) => this.selected.has(g.key));
     const box = this.$("list");
     if (!this.groups.length) {
-      box.innerHTML = `<div class="empty">No students in ${escapeHtml(this.scopeText())} yet.</div>`;
-      this.$("tools").innerHTML = "";
+      box.innerHTML = `<div class="card empty">No students in ${escapeHtml(this.scopeText())} yet.</div>`;
       return;
     }
     const adminTools = isAdmin() ? `
-      <details class="menu menu-right">
-        <summary class="btn btn-small">More</summary>
+      <details class="menu">
+        <summary class="btn btn-small">Print</summary>
         <div class="menu-list">
-          <div class="menu-label">Print (students shown)</div>
-          <button type="button" data-act="print-list">Records</button>
+          <button type="button" data-act="print-list">Records of the students shown</button>
           <button type="button" data-act="print-list-answers">Records with answers</button>
-          <div class="menu-label">Export (students shown)</div>
+        </div>
+      </details>
+      <details class="menu menu-right">
+        <summary class="btn btn-small">Export</summary>
+        <div class="menu-list">
           <button type="button" data-act="export-students">Student list (CSV)</button>
-          <button type="button" data-act="export-list">Quiz records (CSV)</button>
+          <button type="button" data-act="export-list">Quiz records of the students shown (CSV)</button>
         </div>
       </details>` : "";
-    this.$("tools").innerHTML = `<span class="small muted qcount">${pluralize(list.length, "student")}${list.length !== this.groups.length ? ` of ${this.groups.length}` : ""}${this.capped ? " (first 3,000 records only: choose a section)" : ""}</span>${adminTools}`;
     box.innerHTML = `
+      <div class="card table-card">
+        <div class="table-head">
+          <span class="small muted" data-h="count">${pluralize(list.length, "student")}${list.length !== this.groups.length ? ` of ${this.groups.length}` : ""}${this.capped ? " (first 3,000 records only: choose a section)" : ""}</span>
+          <div class="table-actions"><span class="qcols" data-picker-slot="stu-cols"></span>${adminTools}</div>
+        </div>
         ${bulk ? this.bulkBarHtml(list) : ""}
         <div class="table-wrap">
           <table class="data-table" data-picker-slot="stu-cols">
@@ -540,7 +545,8 @@ export class StudentRecordView {
             }).join("") || `<tr><td colspan="${bulk ? 11 : 10}" class="empty">No student matches these filters.</td></tr>`}</tbody>
           </table>
         </div>
-        ${pagerHtml({ page: this.listPage, size: this.listSize, total: list.length, label: "students", sizeKey: "students" })}`;
+        ${pagerHtml({ page: this.listPage, size: this.listSize, total: list.length, label: "students", sizeKey: "students" })}
+      </div>`;
     paintSortHeaders(box.querySelector("table"), this.sort);
     const pageBox = box.querySelector("[data-sel-page]");
     if (pageBox) pageBox.indeterminate = !pageAll && pageList.some((g) => this.selected.has(g.key));
