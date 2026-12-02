@@ -42,6 +42,7 @@ const STATUS_ORDER = (q) => (q.archived ? 2 : isOpen(q) ? 0 : 1);
 const isOpen = (q) => openState(q, teacher.settings).openForMe;
 const QUIZ_VALUE = {
   title: (q) => q.title,
+  id: (q) => q.id,
   grade: (q) => q.grade,
   category: (q) => { const c = categoryOf(q, teacher.categories); return c ? categoryName(c, teacher.categories) : null; }, // no tab = empty, sorts last
   questions: (q) => (typeof q.questionCount === "number" ? q.questionCount : null),
@@ -200,6 +201,7 @@ export class QuizAdmin {
             <thead><tr>
               <th class="col-check"><input type="checkbox" data-q="select-all" aria-label="Select all quizzes shown"></th>
               <th data-sort="title">Quiz</th>
+              <th data-sort="id">ID</th>
               <th data-sort="grade">Grade</th>
               <th>Sections</th>
               <th data-sort="status">Status</th>
@@ -340,6 +342,7 @@ export class QuizAdmin {
     preview.addEventListener("change", (e) => this.onImportChange(e));
     preview.addEventListener("input", (e) => {
       if (e.target.dataset.imp === "title") { this.imp.mergeTitle = e.target.value; this.renderPlan(); }
+      if (e.target.dataset.imp === "qtitle") { (this.imp.titles ||= {})[e.target.dataset.key] = e.target.value; }
     });
     preview.addEventListener("click", (e) => {
       if (e.target.closest('[data-imp="add"]')) this.doImport();
@@ -666,7 +669,7 @@ export class QuizAdmin {
         : !anyHere ? (this.tab === ALL ? "No quizzes yet." : "No quizzes in this tab yet.")
           : "No quizzes match these filters.";
     }
-    this.$("list").innerHTML = shown.length ? shown.map((q) => this.quizRow(q)).join("") : `<tr><td colspan="14" class="empty">${escapeHtml(empty)}</td></tr>`;
+    this.$("list").innerHTML = shown.length ? shown.map((q) => this.quizRow(q)).join("") : `<tr><td colspan="16" class="empty">${escapeHtml(empty)}</td></tr>`;
     this.loadAttemptCounts(shown);
     this.$("pager").innerHTML = pagerHtml({ page: this.qpage, size: this.qsize, total: list.length, label: "quizzes", sizeKey: "quizzes" });
     const all = this.$("select-all");
@@ -920,9 +923,10 @@ export class QuizAdmin {
       <tr class="${sel ? "selected" : ""}">
         <td class="col-check"><input type="checkbox" data-select="${id}"${sel ? " checked" : ""} aria-label="Select ${escapeHtml(q.title)}"></td>
         <td>
-          <div class="quiz-title" title="ID: ${id}">${escapeHtml(q.title)}</div>
+          <div class="quiz-title">${escapeHtml(q.title)}</div>
           ${q.merged ? `<div class="small muted quiz-sub" title="${escapeHtml(lessons.map((l) => l.title).join(", "))}">${lessons.length} lessons merged</div>` : ""}
         </td>
+        <td class="nowrap"><code class="quiz-id">${id}</code></td>
         <td class="nowrap">${q.grade ? escapeHtml(q.grade) : '<span class="muted">Any</span>'}</td>
         <td class="nowrap">${sectionsHtml(teacher.settings, q.grade, q.sections)}</td>
         <td class="nowrap">${status}</td>
@@ -1290,9 +1294,9 @@ export class QuizAdmin {
         }
       } else {
         built = included.map((l) => {
-          const r = buildQuiz([l], { grade: l.chosenGrade });
+          const r = buildQuiz([l], { grade: l.chosenGrade, title: imp.titles?.[l.key] });
           warnings.push(...r.warnings);
-          return r.quiz;
+          return { ...r.quiz, srcKey: l.key };
         });
       }
     }
@@ -1336,7 +1340,7 @@ export class QuizAdmin {
         <table class="data-table compact">
           <thead><tr><th>Quiz</th><th>ID</th><th>Grade and sections</th><th class="num">Questions</th><th class="num">Marks</th><th>Time limit</th><th>What happens</th></tr></thead>
           <tbody>${quizzes.map((p) => `<tr>
-            <td>${escapeHtml(p.quiz.title)}${p.quiz.merged ? `<div class="small muted">Merged: ${p.quiz.lessons.map((l) => escapeHtml(l.title)).join(" + ")}</div>` : ""}</td>
+            <td>${p.quiz.srcKey ? `<input type="text" class="imp-title" data-imp="qtitle" data-key="${escapeHtml(p.quiz.srcKey)}" maxlength="120" value="${escapeHtml(p.quiz.title)}" aria-label="Quiz title">` : escapeHtml(p.quiz.title)}${p.quiz.merged ? `<div class="small muted">Merged: ${p.quiz.lessons.map((l) => escapeHtml(l.title)).join(" + ")}</div>` : ""}</td>
             <td class="small"><code>${escapeHtml(p.id)}</code></td>
             <td class="nowrap">${gradeLabel(p.quiz.grade)}<div class="small muted">${sectionsLabel(p.quiz)}</div></td>
             <td class="num">${p.quiz.questions.length}</td>

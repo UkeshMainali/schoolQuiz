@@ -1007,3 +1007,10 @@ Tests: 18 browser checks (`e2e37b.mjs`).
 - **Choose question bank files** now accepts `.xlsx` / `.xls` as well as `.json`. Excel columns: Grade, Subject, Lesson ID, Lesson title, Question ID, Type, Question, Marks, Option A–D (more as Option E, F…), Correct answer (letter), Explanation, Accepted answers (short answer, separated by `|`). Rows with the same Lesson ID form one lesson. The Excel file is converted to the JSON structure and checked by the same rules, so errors read the same.
 - Excel support (SheetJS 0.18.5 from cdnjs) loads only when an Excel file is chosen or the Excel format is downloaded. No Firestore or rules change.
 - Tests: `e2e38.mjs` (13 checks: both downloads, both imports, Excel = JSON for every fixed bank, bad file, adding a quiz from Excel).
+
+### Follow-up (also 3.8)
+
+- **Quizzes table:** new **ID** column (sortable) next to the quiz title; the ID is no longer only a tooltip.
+- **Import:** each new quiz's title can be edited in the list at the bottom of the import screen before pressing Add (separate quizzes; a merged quiz keeps its own title field). The quiz ID still comes from the lesson id.
+- **About page:** journey extended with v3.6 (first real class), v3.7 (minimum time, filters, retakes) and v3.8 (Excel question banks, now). Numbers updated: 11 days, 14 releases, 20,000+ lines, 300+ checks, 50 modules.
+- Tests: `e2e38b.mjs` (11).

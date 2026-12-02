@@ -1318,3 +1318,4 @@ th:last-child > .col-grip { right: 0; }
 .filters-actions .check { margin: 0; }
 .table-actions .qcols { display: inline-flex; }
 .qsearch.qsearch-wide { flex: 2 1 300px; max-width: 460px; }
+.imp-title { width: 100%; min-width: 220px; }

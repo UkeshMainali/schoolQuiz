@@ -37,7 +37,7 @@ const TEACHER = [
       "Open <b>Quizzes</b> and press <b>Choose question bank files</b> (JSON or Excel). <b>Download format</b> gives a ready template in either format.",
       "Tick the lessons you want and choose the grade for each.",
       "Under <b>Who takes the quiz</b>, tick the sections. Only your own sections can be chosen.",
-      "Choose separate quizzes or one merged quiz, then press <b>Add</b>."
+      "Choose separate quizzes or one merged quiz. You can change each quiz's title in the list at the bottom, then press <b>Add</b>."
     ])],
     ["Question file format (JSON or Excel)", bullets([
       "Press <b>Download format</b> on Quizzes and choose <b>JSON format</b> or <b>Excel format</b>. Fill in the template and upload it with <b>Choose question bank files</b>.",
