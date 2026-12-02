@@ -1000,3 +1000,10 @@ Tests: 18 browser checks (`e2e37b.mjs`).
 - **Student record list** is back to the original filters card (Grade, Section, Submitted, Show, Search, Include archived, Refresh, Add student) with the count and Print/Export above the table; **Results** is back to its original layout with the columns button on its own row.
 - **Retake from the student page:** each quiz row on a student's page has a **Retake** button next to Answers (not for archived or previous attempts). It asks first, then works like *Allow retake* on the full record.
 - **Add teacher:** wider search (name or username) plus Grade, Section and Status (Active / Deactivated) filters, with an "X of N teachers" count.
+
+## 19. Version 3.8: Excel question banks and Download format (2026-12-02)
+
+- **Download format** (Quizzes → Add quizzes) gives a template as **JSON format** (`question-bank-format.json`) or **Excel format** (`question-bank-format.xlsx`, with a *Guide* sheet).
+- **Choose question bank files** now accepts `.xlsx` / `.xls` as well as `.json`. Excel columns: Grade, Subject, Lesson ID, Lesson title, Question ID, Type, Question, Marks, Option A–D (more as Option E, F…), Correct answer (letter), Explanation, Accepted answers (short answer, separated by `|`). Rows with the same Lesson ID form one lesson. The Excel file is converted to the JSON structure and checked by the same rules, so errors read the same.
+- Excel support (SheetJS 0.18.5 from cdnjs) loads only when an Excel file is chosen or the Excel format is downloaded. No Firestore or rules change.
+- Tests: `e2e38.mjs` (13 checks: both downloads, both imports, Excel = JSON for every fixed bank, bad file, adding a quiz from Excel).

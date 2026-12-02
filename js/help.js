@@ -34,10 +34,18 @@ const TEACHER = [
   ]],
   ["Quizzes", [
     ["Create and upload quizzes", steps([
-      "Open <b>Quizzes</b> and press <b>Choose question bank files</b> (JSON).",
+      "Open <b>Quizzes</b> and press <b>Choose question bank files</b> (JSON or Excel). <b>Download format</b> gives a ready template in either format.",
       "Tick the lessons you want and choose the grade for each.",
       "Under <b>Who takes the quiz</b>, tick the sections. Only your own sections can be chosen.",
       "Choose separate quizzes or one merged quiz, then press <b>Add</b>."
+    ])],
+    ["Question file format (JSON or Excel)", bullets([
+      "Press <b>Download format</b> on Quizzes and choose <b>JSON format</b> or <b>Excel format</b>. Fill in the template and upload it with <b>Choose question bank files</b>.",
+      "<b>Excel:</b> one question per row on the <i>Questions</i> sheet. Rows with the same <i>Lesson ID</i> become one lesson. <i>Correct answer</i> is the option letter (A–D); <i>Accepted answers</i> (short answer only) are separated by |. The <i>Guide</i> sheet explains every column.",
+      "<b>JSON:</b> a file with <code>grade</code>, <code>title</code> and <code>lessons</code>; each question has <code>id</code>, <code>type</code>, <code>question</code>, <code>marks</code>, <code>options</code>, <code>correctAnswer</code> and <code>explanation</code>.",
+      "Types: <code>multiple_choice</code>, <code>true_false</code>, <code>short_answer</code>.",
+      "The <b>explanation</b> is shown in Live Classroom (Show explanation) and on graded results, so write one for every question.",
+      "Good options: all four about the same length, all closely related to the topic, and the correct letter spread evenly over A–D. Avoid answers that are obviously silly or obviously longest."
     ])],
     ["Organise quizzes in tabs", bullets([
       "Press <b>New tab</b> to make a tab, for example \"Term 1\". Your tabs are private: other teachers only see them if you share them (the Admin sees every tab).",
@@ -305,7 +313,8 @@ const KEYWORDS = {
   "Your dashboard": "overview home start classes sections figures",
   "The Admin dashboard": "overview home start classes sections figures",
   "Live updates (no refresh needed)": "refresh reload automatic auto update real time realtime live",
-  "Create and upload quizzes": "add new quiz upload json question bank import lesson",
+  "Create and upload quizzes": "add new quiz upload json excel xlsx question bank import lesson",
+  "Question file format (JSON or Excel)": "format template download json excel xlsx spreadsheet columns explanation options correct answer",
   "Organise quizzes in tabs": "category categories folder term organize",
   "Open and close quizzes": "start stop publish hide quiz available",
   "Share a tab or quiz with other teachers": "share sharing shared collaborate permission access viewer contributor editor manager colleague",

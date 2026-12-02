@@ -12,6 +12,7 @@
 
 import { db, doc, writeBatch, serverTimestamp, Timestamp } from "./firebase.js";
 import { parseQuestionBank, buildQuiz, toQuizMeta, toQuizContent, toAnswerKey } from "./questionBank.js";
+import { isExcelFile, excelToBank, downloadJsonTemplate, downloadExcelTemplate } from "./bankFormats.js";
 import { loadAnswerKey, clearKeyCache } from "./grading.js";
 import { teacher, reloadQuizzes, reloadCategories, setCategories, appNotice, onTeacherChange } from "./teacherState.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
@@ -147,9 +148,13 @@ export class QuizAdmin {
     this.qsize = getPageSize("quizzes");
     this.el.innerHTML = `
       <div class="card" data-collapse="quizzes:add">
-        <div class="card-head"><div><h2>Add quizzes</h2></div></div>
+        <div class="card-head"><div><h2>Add quizzes</h2></div>
+          <details class="menu menu-right" data-q="formats"><summary class="btn btn-small" data-icon="download">Download format</summary>
+            <div class="menu-list"><button type="button" data-fmt="json" data-icon="file-code">JSON format</button><button type="button" data-fmt="excel" data-icon="file-excel">Excel format</button></div>
+          </details>
+        </div>
         <label class="file-drop">
-          <input type="file" class="native-hidden" accept=".json,application/json" multiple data-q="file" aria-label="Question bank files">
+          <input type="file" class="native-hidden" accept=".json,application/json,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple data-q="file" aria-label="Question bank files">
           <span class="file-drop-icon" aria-hidden="true"></span>
           <span class="file-drop-text"><b>Choose question bank files</b> or drop them here</span>
           
@@ -323,6 +328,13 @@ export class QuizAdmin {
       b.closest("details")?.removeAttribute("open");
       const act = b.dataset.tabAct;
       this.run(() => (act === "rename" ? this.renameTab() : act === "share" ? this.shareTab() : this.deleteTab()));
+    });
+    this.$("formats").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fmt]");
+      if (!b) return;
+      b.closest("details")?.removeAttribute("open");
+      if (b.dataset.fmt === "json") downloadJsonTemplate();
+      else downloadExcelTemplate().catch((err) => appNotice(err?.message || "The Excel format could not be created.", "error"));
     });
     const preview = this.$("preview");
     preview.addEventListener("change", (e) => this.onImportChange(e));
@@ -1089,7 +1101,15 @@ export class QuizAdmin {
     const imp = { lessons: [], errors: [], warnings: [], mode: "separate", mergeTitle: "", onCollision: "keep", open: false, categoryId: null, sections: {}, durationMin: 0, durationTouched: false };
     for (const file of files) {
       let text;
-      try { text = await file.text(); } catch { imp.errors.push(`${file.name} could not be read.`); continue; }
+      if (isExcelFile(file)) {
+        try {
+          const res = await excelToBank(await file.arrayBuffer(), file.name);
+          if (res.error) { imp.errors.push(res.error); continue; }
+          text = res.bank;
+        } catch (err) { imp.errors.push(err?.message || `${file.name} could not be read.`); continue; }
+      } else {
+        try { text = await file.text(); } catch { imp.errors.push(`${file.name} could not be read.`); continue; }
+      }
       const parsed = parseQuestionBank(text, file.name);
       imp.errors.push(...parsed.errors);
       imp.warnings.push(...parsed.warnings);
