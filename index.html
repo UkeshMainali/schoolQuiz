@@ -92,6 +92,13 @@
         </div>
       </div>
 
+      <nav class="student-tabs" aria-label="Student areas">
+        <button type="button" class="st-tab is-active" data-view="quizzes" aria-pressed="true" data-icon="none"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Quizzes</span><b class="st-count" id="quizCount" hidden></b></button>
+        <button type="button" class="st-tab" data-view="exams" aria-pressed="false" data-icon="none"><i class="fa-solid fa-file-signature" aria-hidden="true"></i><span>Examinations</span><b class="st-count" id="examCount" hidden></b></button>
+        <a class="st-tab" href="exam-results.html" data-icon="none"><i class="fa-solid fa-award" aria-hidden="true"></i><span>Exam results</span></a>
+      </nav>
+
+      <div id="quizzesPane">
       <div id="allDone" class="card all-done" hidden>
         <span class="all-done-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
         <h2 id="allDoneTitle">All quizzes completed</h2>
@@ -107,6 +114,15 @@
         <span id="progressText" class="muted small"></span>
       </div>
       <div id="quizList" class="quiz-list" aria-live="polite"></div>
+      </div>
+
+      <div id="examsPane" hidden>
+        <div class="list-head">
+          <h1>Examinations</h1>
+          <span id="examProgress" class="muted small"></span>
+        </div>
+        <div id="examList" class="quiz-list" aria-live="polite"></div>
+      </div>
     </section>
 
   </main>
@@ -119,6 +135,7 @@
       </div>
       <nav class="sf-links" aria-label="Footer">
         <a href="index.html" data-icon="none">My quizzes</a>
+        <a href="exam-results.html" data-icon="none">Exam results</a>
         <a href="about.html" data-icon="none">About the platform</a>
       </nav>
     </div>
@@ -140,6 +157,33 @@
         <button type="button" class="btn btn-primary" id="confirmStart">Start quiz</button>
       </div>
     </div>
+  </div>
+
+  <!-- Examination access code -->
+  <div id="examModal" class="modal-backdrop" hidden>
+    <form class="modal exam-modal" id="examForm" role="dialog" aria-modal="true" aria-labelledby="examModalTitle" novalidate>
+      <h2 id="examModalTitle"></h2>
+      <dl class="details-list" id="examDetails"></dl>
+      <div id="examCodeStep">
+        <div class="field">
+          <label for="examCode">Examination access code</label>
+          <input type="text" id="examCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">
+          <div class="error-text" id="examCodeError" role="alert" hidden></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" data-exam-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="examVerify" data-icon="key">Verify code</button>
+        </div>
+      </div>
+      <div id="examStartStep" hidden>
+        <div class="exam-ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Code accepted</div>
+        <ul class="exam-rules" id="examRules"></ul>
+        <div class="actions">
+          <button type="button" class="btn" data-exam-cancel>Cancel</button>
+          <button type="button" class="btn btn-primary" id="examStart" data-icon="play">Start examination</button>
+        </div>
+      </div>
+    </form>
   </div>
 
   <script type="module" src="js/student.js"></script>

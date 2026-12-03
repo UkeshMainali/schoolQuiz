@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exam results · Exam Evaluation System</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1A73E8">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="assets/site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="portal-page">
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
+      <nav class="header-actions" aria-label="Site">
+        <a class="btn btn-ghost btn-header" href="index.html" data-icon="house" aria-label="Student homepage"><span class="btn-text">Quizzes</span></a>
+        <a class="btn btn-ghost btn-header" href="index.html#exams" data-icon="file-signature" aria-label="Examinations"><span class="btn-text">Examinations</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container portal-container">
+    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading…</span><div class="card skel-card"><span class="skel skel-title" style="width:40%"></span><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span></div></div></div>
+    <div id="notice" class="notice" hidden></div>
+
+    <section id="formView" class="card portal-form-card" hidden>
+      <div class="portal-form-head">
+        <span class="portal-badge exam-badge" aria-hidden="true"><i class="fa-solid fa-award"></i></span>
+        <div><h1>Examination results</h1></div>
+      </div>
+      <form id="lookupForm" novalidate>
+        <div class="row">
+          <div class="field">
+            <label for="rGrade">Grade</label>
+            <select id="rGrade" required></select>
+            <div class="error-text" data-error-for="rGrade" hidden></div>
+          </div>
+          <div class="field">
+            <label for="rSection">Section</label>
+            <select id="rSection" required></select>
+            <div class="error-text" data-error-for="rSection" hidden></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rExam">Examination</label>
+          <select id="rExam" required></select>
+          <div class="error-text" data-error-for="rExam" hidden></div>
+        </div>
+        <div class="field">
+          <label for="rRoll">Roll number</label>
+          <input type="text" id="rRoll" inputmode="numeric" maxlength="6" placeholder="e.g. 12" autocomplete="off" required>
+          <div class="error-text" data-error-for="rRoll" hidden></div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="rCode">Result access code</label>
+            <input type="text" id="rCode" maxlength="40" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+            <div class="error-text" data-error-for="rCode" hidden></div>
+          </div>
+          <div class="field">
+            <label for="rPersonal">Personal code</label>
+            <div class="input-affix">
+              <input type="password" id="rPersonal" maxlength="12" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button type="button" class="affix-btn" id="rShowPersonal" aria-label="Show personal code" aria-pressed="false">Show</button>
+            </div>
+            <div class="error-text" data-error-for="rPersonal" hidden></div>
+          </div>
+        </div>
+        <div id="lookupError" class="notice notice-error" role="alert" hidden></div>
+        <div class="form-actions">
+          <button type="submit" id="lookupBtn" class="btn btn-primary btn-lg" data-icon="magnifying-glass">View my result</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="resultView" hidden></section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="sf-inner">
+      <div class="sf-brand">
+        <a href="index.html" class="sf-logo"><img src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
+        <p class="sf-tag">A smarter platform for classroom assessments and examinations.</p>
+      </div>
+      <nav class="sf-links" aria-label="Footer">
+        <a href="index.html" data-icon="none">My quizzes</a>
+        <a href="exam-results.html" data-icon="none">Exam results</a>
+        <a href="about.html" data-icon="none">About the platform</a>
+      </nav>
+    </div>
+    <div class="sf-bottom">
+      <span>&copy; <span data-year>2026</span> Exam Evaluation System</span>
+      <span>Developed by <a href="about.html" data-icon="none">Ukesh Mainali</a></span>
+    </div>
+  </footer>
+  <script src="js/footer.js" defer></script>
+
+  <script type="module" src="js/examResults.js"></script>
+</body>
+</html>

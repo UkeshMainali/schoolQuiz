@@ -231,6 +231,12 @@ async function init() {
   const active = storage.get(ACTIVE_KEY);
   const pending = storage.get(PENDING_KEY);
   if (!active?.attemptId && !pending?.quizId) { location.replace("index.html"); return; }
+  if (active?.exam || pending?.exam) {
+    // v4.0: examinations return to the Examinations area.
+    document.querySelectorAll('main a[href="index.html"]').forEach((link) => { link.href = "index.html#exams"; });
+    const doneTitle = document.querySelector("#doneCard h1");
+    if (doneTitle) doneTitle.textContent = "Examination submitted";
+  }
 
   try {
     await ensureStudentAuth();
@@ -288,6 +294,12 @@ async function resumeAttempt(attemptId) {
     throw err;
   });
   if (quiz === "closed" || !quiz) {
+    if (storage.get(ACTIVE_KEY)?.exam && quiz === "closed") {
+      // v4.0: an examination needs its access code again on this browser.
+      storage.remove(ACTIVE_KEY);
+      showError("Open the examination from the Examinations page and enter its access code to continue. Your saved answers are kept.", false);
+      return;
+    }
     showError("This quiz has been closed by your teacher. Your saved answers are kept. Please tell your teacher.", false);
     return;
   }
@@ -324,7 +336,11 @@ async function startNewAttempt(pending) {
     if (err?.code === "permission-denied") return null;
     throw err;
   });
-  if (!quiz) { storage.remove(PENDING_KEY); showError("This quiz is not available right now.", false); return; }
+  if (!quiz) {
+    storage.remove(PENDING_KEY);
+    showError(pending.exam ? "Open the examination from the Examinations page and enter its access code." : "This quiz is not available right now.", false);
+    return;
+  }
   if (!validQuiz(quiz)) { showError("This quiz has no questions. Please tell your teacher.", false); return; }
   quiz.id = quizId;
   applyQuiz(quiz);
@@ -409,7 +425,8 @@ function showIntro(resuming) {
     document.querySelector(".rules-list").prepend(li);
   }
   const left = state.deadlineMs ? ` · ${formatClock(remainingMs())} left` : "";
-  els.beginBtn.textContent = resuming ? `Continue quiz (${answeredCount()} of ${state.order.length} answered${left})` : (state.timeLimitMin ? "Begin quiz and start the timer" : "Begin quiz");
+  const word = state.quiz.assessmentType === "examination" ? "examination" : "quiz";
+  els.beginBtn.textContent = resuming ? `Continue ${word} (${answeredCount()} of ${state.order.length} answered${left})` : (state.timeLimitMin ? `Begin ${word} and start the timer` : `Begin ${word}`);
   showOnly("introCard");
 }
 

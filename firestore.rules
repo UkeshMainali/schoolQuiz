@@ -35,6 +35,10 @@ rules_version = '2';
 //                           of grade, section, roll number and the student's access code
 //   portalKeys/{studentId}  the student's access code (staff of that class only)
 //
+// Examinations (v4.0): quizzes with assessmentType "examination". See the
+// "examinations" section below: examConfig, examGates, examTries, examPasses,
+// resultGates, examResultList, examResults.
+//
 // Sharing (v3.3): the Admin can do everything. A teacher has full control of
 // their own quizzes in their own tabs (or in no tab). Anywhere else a teacher
 // can only do what a share allows: a share on the quiz itself wins over the
@@ -346,10 +350,10 @@ service cloud.firestore {
     match /quizzes/{quizId} {
       allow get, list: if isStaff() || (signedIn() && resource.data.active == true);
       allow create: if validDuration(request.resource.data) && validPortalVisibility(request.resource.data)
-        && openShapeOk(request.resource.data)
+        && openShapeOk(request.resource.data) && validExamFields(request.resource.data)
         && (isAdmin() || (isTeacher() && teacherQuizCreate(request.resource.data, myId())));
       allow update: if validDuration(request.resource.data) && validPortalVisibility(request.resource.data)
-        && openShapeOk(request.resource.data)
+        && openShapeOk(request.resource.data) && validExamFields(request.resource.data)
         && (isAdmin() || (isTeacher() && teacherQuizUpdate(resource.data, request.resource.data, myId())));
       allow delete: if isAdmin() || quizCan(resource.data, 'deleteOwn', 'deleteAll');
     }
@@ -383,8 +387,11 @@ service cloud.firestore {
     }
 
     match /quizContent/{quizId} {
+      // Examination questions (v4.0): only after the student's access code
+      // was accepted (examPasses), see examPassOk.
       allow get: if canSeeQuizId(quizId)
-        || (signedIn() && get(docPath('quizzes', quizId)).data.active == true);
+        || (signedIn() && get(docPath('quizzes', quizId)).data.active == true
+            && (!isExam(get(docPath('quizzes', quizId)).data) || examPassOk(quizId)));
       allow list: if isAdmin();
       allow create, update: if isAdmin() || contentWriteOk(quizId);
       allow delete: if isAdmin() || contentDeleteOk(quizId);
@@ -716,6 +723,170 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+
+    // ------------------------------------------------- examinations (v4.0)
+    // An examination is a quiz with assessmentType "examination". Its list
+    // document is public (title, marks, time), but its questions and its two
+    // codes are not:
+    //   examConfig/{quizId}      both codes and their state (staff who can see the quiz)
+    //   examGates/{hash}         one per active EXAMINATION code; hash = SHA-256 of
+    //                            "ees-exam|quizId|CODE". Nobody but the Admin reads it,
+    //                            so a code can only be tested through examTries.
+    //   examTries/{quizId_g_s_r} the student's latest code attempt (hash). Each try is
+    //                            a write: 8 quick tries, then one a minute.
+    //   examPasses/{uid_quizId}  written once a try matches an active gate and the
+    //                            student is a registered, eligible student of an open
+    //                            class. It unlocks quizContent and starting the attempt.
+    //   resultGates/{hash}       one per active RESULT code; hash of "ees-result|quizId|CODE".
+    //   examResultList/{quizId}  public: exams with result access on, state withheld|published
+    //   examResults/{hash}       one student's result (no answers); hash of quizId, class,
+    //                            roll, the RESULT code and the student's personal code.
+    //                            Readable only while published (state + version).
+    // The two codes use different collections and hashes, so neither opens the other.
+    function isExam(q) { return q.get('assessmentType', '') == 'examination'; }
+    function validExamFields(d) {
+      return d.get('assessmentType', 'normal') in ['normal', 'examination']
+        && (d.get('examFrom', null) == null || d.examFrom is timestamp)
+        && (d.get('examUntil', null) == null || d.examUntil is timestamp);
+    }
+    function examWindowOk(q) {
+      return (!(q.get('examFrom', null) is timestamp) || request.time >= q.examFrom)
+        && (!(q.get('examUntil', null) is timestamp) || request.time <= q.examUntil);
+    }
+    function openForClass(q, g, s) {
+      return q.get('active', false) == true && q.get('archived', false) != true
+        && (q.get('openSections', null) is list
+          ? (q.get('grade', '') == g && q.openSections.hasAny([s]))
+          : ((q.get('grade', '') == '' || q.get('grade', '') == g)
+            && (q.get('sections', []).size() == 0 || q.get('sections', []).hasAny([s]))));
+    }
+    function quizData(id) { return get(docPath('quizzes', id)).data; }
+    function hexId(id) { return id is string && id.matches('^[0-9a-f]{64}$'); }
+    function classKey(d) { return d.grade + '_' + d.section + '_' + d.rollNo; }
+    function passId(qid) { return request.auth.uid + '_' + qid; }
+    function gateOn(gid, qid) {
+      return hexId(gid) && exists(docPath('examGates', gid)) && get(docPath('examGates', gid)).data.quizId == qid;
+    }
+    // Who manages the codes: exam access = whoever may edit the quiz;
+    // result access = whoever may manage its results. The Admin always.
+    function examEditor(q) { return isAdmin() || quizCan(q, 'editOwn', 'editAll'); }
+    function resultManager(q) { return isAdmin() || quizCan(q, 'manageResults', 'manageResults'); }
+    function examKeys() { return ['examCode', 'examGate', 'examEnabled']; }
+    function resultKeys() { return ['resultCode', 'resultGate', 'resultEnabled', 'resultState', 'resultVersion', 'publishedAt']; }
+
+    // The quiz's questions: a pass whose code is still active, or (after the
+    // code was changed) the student's own attempt that is still running.
+    function examPassOk(qid) {
+      let p = docPath('examPasses', passId(qid));
+      return exists(p) && (gateOn(get(p).data.gate, qid) || ownAttemptRunning(qid, get(p).data));
+    }
+    function ownAttemptRunning(qid, pd) {
+      let a = docPath('attempts', qid + '_' + classKey(pd));
+      return exists(a) && get(a).data.uid == request.auth.uid && get(a).data.status == 'in_progress';
+    }
+    function examStartOk(d, q) {
+      let p = docPath('examPasses', passId(d.quizId));
+      return examWindowOk(q) && exists(p)
+        && get(p).data.grade == d.grade && get(p).data.section == d.section && get(p).data.rollNo == d.rollNo
+        && gateOn(get(p).data.gate, d.quizId);
+    }
+
+    match /examConfig/{quizId} {
+      allow get: if canSeeQuizId(quizId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        || (isTeacher() && exists(docPath('quizzes', quizId))
+            && examConfigOk(quizData(quizId), request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()));
+      allow delete: if isAdmin() || (exists(docPath('quizzes', quizId)) && quizCan(quizData(quizId), 'deleteOwn', 'deleteAll'));
+    }
+    function examConfigOk(q, ch) {
+      return ch.hasOnly(examKeys().concat(resultKeys()).concat(['updatedAt', 'updatedBy']))
+        && (!ch.hasAny(examKeys()) || quizCan(q, 'editOwn', 'editAll'))
+        && (!ch.hasAny(resultKeys()) || quizCan(q, 'manageResults', 'manageResults'));
+    }
+    match /examGates/{gid} {
+      allow get, list: if isAdmin();
+      allow create: if hexId(gid) && request.resource.data.keys().hasOnly(['quizId', 'at'])
+        && request.resource.data.quizId is string && examEditor(quizData(request.resource.data.quizId));
+      allow update: if false;
+      allow delete: if isAdmin() || examEditor(quizData(resource.data.quizId));
+    }
+    function validTry(key) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'quizId', 'grade', 'section', 'rollNo', 'guess', 'n', 'at'])
+        && d.quizId is string && d.grade is string && d.section is string && d.rollNo is string
+        && key == d.quizId + '_' + classKey(d)
+        && d.uid == request.auth.uid && d.at == request.time
+        && hexId(d.guess)
+        && d.n == (resource == null ? 1 : resource.data.n + 1)
+        && (resource == null || resource.data.n < 8 || request.time > resource.data.at + duration.value(60, 's'))
+        && isExam(quizData(d.quizId));
+    }
+    match /examTries/{key} {
+      allow get, list, delete: if isAdmin();
+      allow create, update: if signedIn() && validTry(key);
+    }
+    function validPass(id) {
+      let d = request.resource.data;
+      let q = quizData(d.quizId);
+      let t = get(docPath('examTries', d.quizId + '_' + classKey(d))).data;
+      let idx = docPath('studentIndex', classKey(d));
+      return signedIn()
+        && d.keys().hasOnly(['uid', 'quizId', 'gate', 'grade', 'section', 'rollNo', 'studentId', 'at'])
+        && d.quizId is string && d.uid == request.auth.uid && id == passId(d.quizId)
+        && d.at == request.time
+        && validRoll(d.rollNo) && validClassName(d.grade) && validClassName(d.section)
+        && isExam(q) && openForClass(q, d.grade, d.section) && examWindowOk(q)
+        && t.uid == request.auth.uid && t.guess == d.gate
+        && gateOn(d.gate, d.quizId)
+        && exists(idx) && get(idx).data.studentId == d.studentId
+        && rollAllowed(d.grade, d.section, d.rollNo);
+    }
+    match /examPasses/{id} {
+      allow get: if isAdmin() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow list, delete: if isAdmin();
+      allow create, update: if validPass(id);
+    }
+
+    match /resultGates/{gid} {
+      // A student checks a result code by reading ONE id (listing is refused).
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create: if hexId(gid) && request.resource.data.keys().hasOnly(['quizId', 'at'])
+        && request.resource.data.quizId is string && resultManager(quizData(request.resource.data.quizId));
+      allow update: if false;
+      allow delete: if isAdmin() || resultManager(quizData(resource.data.quizId));
+    }
+    function validResultList(quizId, d) {
+      return d.keys().hasOnly(['quizId', 'title', 'subject', 'grade', 'sections', 'totalMarks', 'state', 'version', 'updatedAt'])
+        && d.quizId == quizId && d.state in ['withheld', 'published'] && d.version is int
+        && d.title is string && d.grade is string && d.sections is list;
+    }
+    match /examResultList/{quizId} {
+      allow get, list: if signedIn();
+      allow create, update: if validResultList(quizId, request.resource.data)
+        && exists(docPath('quizzes', quizId)) && resultManager(quizData(quizId));
+      allow delete: if isAdmin() || resultManager(quizData(quizId));
+    }
+    function examResultOpen(r) {
+      let l = docPath('examResultList', r.quizId);
+      return exists(l) && get(l).data.state == 'published' && get(l).data.version == r.version;
+    }
+    function validExamResult(d) {
+      return d.keys().hasOnly(['quizId', 'version', 'title', 'studentName', 'grade', 'section', 'rollNo', 'status',
+          'obtained', 'total', 'percentage', 'passPercent', 'passed', 'submittedAt', 'autoSubmitted', 'updatedAt'])
+        && d.quizId is string && d.version is int
+        && d.grade is string && d.section is string && d.rollNo is string;
+    }
+    match /examResults/{rid} {
+      // A missing id reads as "not found"; an unpublished result is refused.
+      allow get: if isAdmin() || (signedIn() && (resource == null || examResultOpen(resource.data)));
+      allow list: if isAdmin() || (isTeacher() && resultManager(quizData(resource.data.quizId)));
+      allow create, update: if hexId(rid) && validExamResult(request.resource.data)
+        && resultManager(quizData(request.resource.data.quizId));
+      allow delete: if isAdmin() || resultManager(quizData(resource.data.quizId));
+    }
+
     // -------------------------------------------------------------- helpers
 
     // settings/school.classSizes["6-A"] = 40 means Grade 6, Section A allows
@@ -785,7 +956,9 @@ service cloud.firestore {
         // The quiz's time limit is copied to the attempt (0 / missing = none);
         // the timer itself starts later, when the student presses Begin.
         && d.get('timeLimitMin', 0) == quizDuration(quiz)
-        && d.get('timerStartedAt', null) == null;
+        && d.get('timerStartedAt', null) == null
+        // Examinations: only with an accepted access code for this student.
+        && (!isExam(quiz) || examStartOk(d, quiz));
     }
 
     // ----------------------------------------------------------- time limits

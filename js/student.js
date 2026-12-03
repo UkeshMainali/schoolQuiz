@@ -1,8 +1,12 @@
 // Student homepage (index.html): remembered details + list of quizzes for
 // the student's grade, each with its own completion status.
+// v4.0: two areas. "Quizzes" lists normal quizzes (unchanged). "Examinations"
+// lists the exams open for the student's class; each needs its examination
+// access code first (see examCore.js). "Exam results" is its own page.
 
 import { ensureStudentAuth } from "./auth.js";
-import { db, doc, getDoc } from "./firebase.js";
+import { db, auth, doc, getDoc } from "./firebase.js";
+import { isExam, tryExamCode, hasExamPass, examWindowState, examFromMs, examUntilMs, cleanExamCode } from "./examCore.js";
 import { loadActiveQuizzes, checkAttempt } from "./submission.js";
 import { lookupStudent, registerStudent } from "./students.js";
 import {
@@ -15,8 +19,12 @@ const $ = (id) => document.getElementById(id);
 
 let settings = null;
 let profile = storage.get(PROFILE_KEY);
-let quizzes = [];
+let quizzes = [];       // normal quizzes
+let exams = [];         // examinations open for the student's class
 let statuses = new Map();
+let view = location.hash === "#exams" ? "exams" : "quizzes";
+let examTarget = null;  // the exam whose code is being entered
+let examFailures = 0;
 let pendingStart = null;
 let previousProfile = null; // the student before "Switch student" (Cancel brings them back)
 
@@ -70,10 +78,11 @@ function formClass() {
 }
 
 function scheduleLookup() {
-  clearTimeout(lookupTimer);
   const c = formClass();
   const key = c ? `${c.grade}_${c.section}_${c.roll}` : "";
+  // Same details as the lookup already running: keep it (clearing its timer left it stuck).
   if (key === lookup.key && lookup.state !== "error") return;
+  clearTimeout(lookupTimer);
   lookup = { state: c ? "checking" : "idle", key, student: null };
   renderLookup();
   if (c) lookupTimer = setTimeout(() => runLookup(c, key), 350);
@@ -245,13 +254,18 @@ async function showHome({ sync = true } = {}) {
   $("quizList").innerHTML = skeleton("list", { rows: 4 });
   $("progressText").textContent = "";
   try {
-    quizzes = await loadActiveQuizzes(profile.grade, profile.section);
-    quizzes.sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
+    const all = await loadActiveQuizzes(profile.grade, profile.section);
+    all.sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
     // One small read per quiz to show its status for this student.
-    const results = await Promise.all(quizzes.map((q) =>
+    const results = await Promise.all(all.map((q) =>
       checkAttempt(makeAttemptId(q.id, profile.grade, profile.section, profile.roll)).catch(() => ({ state: "unknown" }))));
-    statuses = new Map(quizzes.map((q, i) => [q.id, results[i]]));
+    statuses = new Map(all.map((q, i) => [q.id, results[i]]));
+    quizzes = all.filter((q) => !isExam(q));
+    exams = all.filter(isExam);
+    if (!location.hash && !quizzes.length && exams.length) view = "exams";
     renderQuizList();
+    renderExamList();
+    applyView();
   } catch (err) {
     console.error(err);
     $("quizList").innerHTML = "";
@@ -289,6 +303,9 @@ function statusOf(quiz) {
 
 function renderQuizList() {
   document.querySelector(".list-head").hidden = !quizzes.length;
+  const open = quizzes.filter((q) => statusOf(q).key !== "done").length;
+  $("quizCount").textContent = open;
+  $("quizCount").hidden = !open;
   if (!quizzes.length) {
     $("quizList").innerHTML = "";
     showAllDone("empty");
@@ -371,6 +388,194 @@ async function confirmStart() {
   location.href = "quiz.html";
 }
 
+// ------------------------------------------------------------ examinations
+
+function applyView() {
+  document.querySelectorAll(".student-tabs [data-view]").forEach((b) => {
+    const on = b.dataset.view === view;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  $("quizzesPane").hidden = view !== "quizzes";
+  $("examsPane").hidden = view !== "exams";
+}
+
+function setView(v) {
+  view = v;
+  history.replaceState(null, "", v === "exams" ? "#exams" : location.pathname + location.search);
+  applyView();
+}
+
+const when = (msv) => formatDateTime(new Date(msv));
+function availabilityText(q) {
+  const from = examFromMs(q), until = examUntilMs(q);
+  if (from && until) return `${when(from)} – ${when(until)}`;
+  if (from) return `From ${when(from)}`;
+  if (until) return `Until ${when(until)}`;
+  return "";
+}
+
+function examStatus(q) {
+  const st = statusOf(q);
+  if (st.key === "done") return { ...st, label: "Submitted" };
+  if (st.key === "progress" || st.key === "taken") return st;
+  const w = examWindowState(q);
+  if (w === "upcoming") return { key: "upcoming", label: "Not started yet", badge: "badge-info" };
+  if (w === "ended") return { key: "ended", label: "Ended", badge: "badge-muted" };
+  return { key: "new", label: "Available", badge: "badge-success" };
+}
+
+function renderExamList() {
+  const pending = exams.filter((q) => ["new", "progress"].includes(examStatus(q).key)).length;
+  $("examCount").textContent = pending;
+  $("examCount").hidden = !pending;
+  const done = exams.filter((q) => examStatus(q).key === "done").length;
+  $("examProgress").textContent = exams.length ? `${done} of ${pluralize(exams.length, "examination")} submitted` : "";
+  if (!exams.length) {
+    $("examList").innerHTML = `<div class="card all-done is-empty"><span class="all-done-icon" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span>
+      <h2>No examinations right now</h2><p class="muted">Nothing is open for Grade ${escapeHtml(profile.grade)}, Section ${escapeHtml(profile.section)}.</p></div>`;
+    return;
+  }
+  const rank = { progress: 0, new: 1, upcoming: 2, taken: 3, done: 4, ended: 5, unknown: 6 };
+  exams.sort((a, b) => (rank[examStatus(a).key] ?? 6) - (rank[examStatus(b).key] ?? 6));
+  $("examList").innerHTML = exams.map((q) => {
+    const st = examStatus(q);
+    const avail = availabilityText(q);
+    let action;
+    if (st.key === "done") action = `<span class="small muted">Submitted ${escapeHtml(formatDateTime(st.when))}</span>`;
+    else if (st.key === "taken") action = `<span class="small muted">Ask your teacher for help</span>`;
+    else if (st.key === "upcoming" || st.key === "ended") action = "";
+    else action = `<button type="button" class="btn ${st.key === "progress" ? "btn-success" : "btn-primary"}" data-exam="${escapeHtml(q.id)}" data-icon="none"><i class="fa-solid ${st.key === "progress" ? "fa-arrow-right" : "fa-key"}" aria-hidden="true"></i>${st.key === "progress" ? "Continue" : "Enter"}</button>`;
+    return `
+      <article class="quiz-item card exam-item${st.key === "done" ? " is-done" : ""}">
+        <div class="quiz-item-main">
+          <div class="exam-kicker"><i class="fa-solid fa-file-signature" aria-hidden="true"></i>Examination${q.subject ? ` · ${escapeHtml(q.subject)}` : ""}</div>
+          <h2 class="quiz-item-title">${escapeHtml(q.title)}</h2>
+          <div class="quiz-item-meta">
+            <span>${pluralize(q.questionCount || 0, "question")}</span>
+            <span>${pluralize(q.totalMarks || 0, "mark")}</span>
+            <span class="quiz-item-time"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i>${quizDuration(q) ? escapeHtml(durationLabel(quizDuration(q))) : "No time limit"}</span>
+          </div>
+          ${avail ? `<div class="small muted exam-window"><i class="fa-regular fa-calendar" aria-hidden="true"></i>${escapeHtml(avail)}</div>` : ""}
+        </div>
+        <div class="quiz-item-side">
+          <span class="badge ${st.badge}">${escapeHtml(st.label)}</span>
+          ${action}
+        </div>
+      </article>`;
+  }).join("");
+}
+
+function examStudent() {
+  return { name: profile.name, roll: profile.roll, grade: profile.grade, section: profile.section, studentId: profile.studentId || "" };
+}
+
+async function onExamListClick(e) {
+  const btn = e.target.closest("[data-exam]");
+  if (!btn) return;
+  const quiz = exams.find((q) => q.id === btn.dataset.exam);
+  if (!quiz) return;
+  const st = examStatus(quiz);
+  if (st.key === "progress") {
+    // Same browser with an accepted code: continue straight away.
+    btn.disabled = true;
+    const ok = await hasExamPass(quiz.id, examStudent(), auth.currentUser?.uid);
+    btn.disabled = false;
+    if (ok) { continueExam(quiz); return; }
+  }
+  openExamModal(quiz);
+}
+
+function openExamModal(quiz) {
+  examTarget = quiz;
+  $("examModalTitle").textContent = quiz.title;
+  $("examDetails").innerHTML = [
+    ...(quiz.subject ? [["Subject", quiz.subject]] : []),
+    ["Questions", quiz.questionCount], ["Total marks", quiz.totalMarks ?? "—"],
+    ["Time limit", quizDuration(quiz) ? durationLabel(quizDuration(quiz), { long: true }) : "None"],
+    ["Name", profile.name], ["Roll number", profile.roll], ["Grade", profile.grade], ["Section", profile.section]
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join("");
+  $("examCodeStep").hidden = false;
+  $("examStartStep").hidden = true;
+  $("examCode").value = "";
+  setExamError("");
+  $("examVerify").disabled = false;
+  $("examModal").hidden = false;
+  $("examCode").focus();
+}
+
+function closeExamModal() { $("examModal").hidden = true; examTarget = null; }
+
+function setExamError(msg) {
+  $("examCodeError").textContent = msg;
+  $("examCodeError").hidden = !msg;
+  $("examCode").classList.toggle("invalid", !!msg);
+}
+
+async function verifyExamCode(e) {
+  e.preventDefault();
+  const quiz = examTarget;
+  if (!quiz || $("examCodeStep").hidden) return;
+  const code = $("examCode").value;
+  if (!cleanExamCode(code)) { setExamError("Enter the examination access code."); $("examCode").focus(); return; }
+  const btn = $("examVerify");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  setExamError("");
+  try {
+    settings = await loadSettings();
+    if (!profileIsValid(profile)) { closeExamModal(); showNotice($("notice"), "Your details no longer match the school settings. Please check them.", "warning"); return; }
+    const w = examWindowState(quiz);
+    if (w !== "open") { setExamError(w === "upcoming" ? "This examination has not started yet." : "This examination has ended."); return; }
+    const res = await tryExamCode(quiz, examStudent(), code, auth.currentUser.uid);
+    if (!res.ok) {
+      examFailures++;
+      setExamError(res.reason === "wait"
+        ? "Too many tries. Wait one minute, then try again."
+        : "This code is not valid for this examination, or the examination is not open for you.");
+      // Each wrong code makes the next try wait a little longer.
+      await new Promise((r) => setTimeout(r, Math.min(8000, 600 * examFailures)));
+      return;
+    }
+    examFailures = 0;
+    const st = examStatus(quiz);
+    if (st.key === "progress") { closeExamModal(); continueExam(quiz); return; }
+    showExamRules(quiz);
+  } catch (err) {
+    console.error(err);
+    setExamError(`Could not check the code. ${friendlyError(err)}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Verify code";
+  }
+}
+
+function showExamRules(quiz) {
+  const mins = quizDuration(quiz);
+  $("examRules").innerHTML = [
+    mins ? `The timer (${escapeHtml(durationLabel(mins, { long: true }))}) starts when you press Begin and does not stop.` : "",
+    "The examination opens in fullscreen. Do not leave it until you submit.",
+    "You can take this examination once. Your answers are saved as you go.",
+    "Your details cannot be changed after you start."
+  ].filter(Boolean).map((t) => `<li>${t}</li>`).join("");
+  $("examCodeStep").hidden = true;
+  $("examStartStep").hidden = false;
+  $("examStart").focus();
+}
+
+function continueExam(quiz) {
+  storage.set(ACTIVE_KEY, { attemptId: makeAttemptId(quiz.id, profile.grade, profile.section, profile.roll), quizId: quiz.id, quizTitle: quiz.title, studentName: profile.name, exam: true });
+  location.href = "quiz.html";
+}
+
+function startExam() {
+  const quiz = examTarget;
+  if (!quiz) return;
+  storage.set(PENDING_KEY, { quizId: quiz.id, exam: true, student: examStudent() });
+  storage.remove(ACTIVE_KEY);
+  location.href = "quiz.html";
+}
+
 // --------------------------------------------------------------------- init
 
 async function init() {
@@ -428,6 +633,13 @@ $("switchStudentBtn").addEventListener("click", switchStudent);
 $("allDoneEdit").addEventListener("click", editDetails);
 $("allDoneSwitch").addEventListener("click", switchStudent);
 $("quizList").addEventListener("click", onQuizListClick);
+$("examList").addEventListener("click", onExamListClick);
+document.querySelectorAll(".student-tabs [data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+$("examForm").addEventListener("submit", verifyExamCode);
+$("examStart").addEventListener("click", startExam);
+document.querySelectorAll("[data-exam-cancel]").forEach((b) => b.addEventListener("click", closeExamModal));
+$("examCode").addEventListener("input", () => setExamError(""));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("examModal").hidden) closeExamModal(); });
 $("confirmBack").addEventListener("click", () => { $("confirmModal").hidden = true; pendingStart = null; });
 $("confirmStart").addEventListener("click", confirmStart);
 $("fullName").addEventListener("input", () => setFieldError("fullName", ""));

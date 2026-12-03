@@ -81,6 +81,15 @@ const TEACHER = [
       "The <b>Open in</b> column lists the sections where it is open. Sections opened by another teacher are greyed.",
       "Change the title, grade, sections or pass mark with <b>Edit</b>. To change questions, upload the file again and choose Replace."
     ])],
+    ["Examinations and their two codes", steps([
+      "Open <b>Edit</b> on a quiz and set <b>Type</b> to <b>Examination</b>. It leaves the students' quiz list and appears under <b>Examinations</b> for its grade and sections, only while it is open for their section.",
+      "Open <b>⋯ → Exam settings…</b>. Under <b>Examination access code</b> press <b>Generate</b> (or <b>Custom…</b>). Students need this code to start. Switch <b>Code active</b> off to revoke it; <b>Regenerate</b> stops the old code at once. Students already writing can finish.",
+      "Optionally set <b>Available from / until</b> and press <b>Save times</b>.",
+      "Under <b>Result access code</b> set a <b>different</b> code. It never opens the exam, and the exam code never opens results.",
+      "When marks are ready, press <b>Publish results</b>. Ungraded submissions are graded first. Press <b>Update results</b> after later submissions, regrading or new personal codes. <b>Withhold</b> hides them again.",
+      "Students open <b>Exam results</b> and type grade, section, roll number, the result access code and their <b>personal code</b> (from their Check My Results slip). Students without a personal code cannot see exam results: the Admin creates codes on <b>Student results portal</b>.",
+      "Exam access is managed by whoever may edit the quiz, results by whoever may manage its results. The Admin can do both. Examinations never appear in Check My Results."
+    ])],
     ["Set a time limit (test duration)", bullets([
       "When adding a quiz, choose a <b>Test duration</b>: 15, 30, 45 or 60 minutes, any number of minutes, or <b>No time limit</b>. Change or remove it later with <b>Edit</b>.",
       "The timer starts when the student presses <b>Begin</b>, not on the instructions page. Refreshing or reopening the quiz never gives extra time.",
@@ -229,6 +238,15 @@ const ADMIN = [
       "Switch the portal on and press <b>Save and publish</b>. Students then see <b>Check My Results</b> on the student homepage.",
       "Results are published again automatically about a minute after grading. <b>Publish latest results now</b> does it at once.",
       "Students never get questions, answers, answer sheets or teacher notes. Switching the portal off locks it at once, even for someone with the link."
+    ])],
+    ["Examinations and their two codes", steps([
+      "Open <b>Edit</b> on a quiz and set <b>Type</b> to <b>Examination</b>. It leaves the students' quiz list and appears under <b>Examinations</b> for its grade and sections, only while it is open for their section.",
+      "Open <b>⋯ → Exam settings…</b>. Under <b>Examination access code</b> press <b>Generate</b> (or <b>Custom…</b>). Students need this code to start. Switch <b>Code active</b> off to revoke it; <b>Regenerate</b> stops the old code at once. Students already writing can finish.",
+      "Optionally set <b>Available from / until</b> and press <b>Save times</b>.",
+      "Under <b>Result access code</b> set a <b>different</b> code. It never opens the exam, and the exam code never opens results.",
+      "When marks are ready, press <b>Publish results</b>. Ungraded submissions are graded first. Press <b>Update results</b> after later submissions, regrading or new personal codes. <b>Withhold</b> hides them again.",
+      "Students open <b>Exam results</b> and type grade, section, roll number, the result access code and their <b>personal code</b> (from their Check My Results slip). Students without a personal code cannot see exam results: the Admin creates codes on <b>Student results portal</b>.",
+      "Exam access is managed by whoever may edit the quiz, results by whoever may manage its results. The Admin can do both. Examinations never appear in Check My Results."
     ])],
     ["Set a time limit (test duration)", bullets([
       "When adding a quiz, choose a <b>Test duration</b>: 15, 30, 45 or 60 minutes, any number of minutes, or <b>No time limit</b>. Change or remove it later with <b>Edit</b>.",

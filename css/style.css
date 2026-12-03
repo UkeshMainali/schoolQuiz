@@ -730,3 +730,25 @@ kbd, .kbd {
 body:has(> .site-footer) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 body:has(> .site-footer) > main { flex: 1 0 auto; }
 body:has(> .site-footer) > .site-footer { flex-shrink: 0; }
+
+/* ---- v4.0: Examination results page ---- */
+.exam-badge { background: var(--success-soft); color: var(--success); }
+.exam-result { max-width: 680px; margin: 8px auto 0; }
+.exam-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.exam-result-head h1 { margin: 0; font-size: 1.45rem; }
+.exam-result .exam-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--primary); margin-bottom: 4px; }
+.exam-score { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 18px 20px; margin-bottom: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--subtle, #f8fafc); }
+.exam-score-main b { font-size: 2.6rem; font-family: "Plus Jakarta Sans", Inter, sans-serif; line-height: 1; }
+.exam-score-main span { font-size: 1.2rem; color: var(--muted); margin-left: 6px; }
+.exam-score-side { display: flex; gap: 24px; flex-wrap: wrap; }
+.exam-score-side div { display: flex; flex-direction: column; }
+.exam-score-side b { font-size: 1.1rem; }
+.exam-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 20px; margin: 0 0 8px; }
+.exam-facts dt { font-size: 0.78rem; color: var(--muted); }
+.exam-facts dd { margin: 2px 0 0; font-weight: 600; }
+.exam-facts .is-wide { grid-column: span 2; }
+.exam-result .form-actions { margin-top: 16px; gap: 8px; }
+@media print {
+  .site-header, .site-footer, .exam-result .form-actions { display: none !important; }
+  .exam-result { box-shadow: none; border: none; }
+}

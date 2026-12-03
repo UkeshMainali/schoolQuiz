@@ -162,7 +162,9 @@ export function studentSummary(student, quizzes, attempts, results) {
     const t = (x) => x.submittedAt?.toMillis?.() || x.startedAt?.toMillis?.() || 0;
     if (!cur || t(a) > t(cur)) latest.set(a.quizId, a);
   });
-  const quizList = assignedQuizzes(student, quizzes, new Set(latest.keys()));
+  // Examinations (v4.0) have their own result access (result code + publishing),
+  // so they never appear in Check My Results.
+  const quizList = assignedQuizzes(student, quizzes.filter((q) => q.assessmentType !== "examination"), new Set(latest.keys()));
   const items = quizList.map((q) => {
     const a = latest.get(q.id) || null;
     const r = a ? results.get(a.id) || null : null;

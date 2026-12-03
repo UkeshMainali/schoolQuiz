@@ -16,7 +16,7 @@ import {
   terminate, clearIndexedDbPersistence, connectFirestoreEmulator,
   doc, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
   orderBy, limit, startAfter, writeBatch, serverTimestamp, Timestamp, documentId,
-  getCountFromServer, runTransaction, addDoc, onSnapshot
+  getCountFromServer, runTransaction, addDoc, onSnapshot, increment
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -105,5 +105,5 @@ export {
   sendPasswordResetEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider, addDoc,
   doc, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
   orderBy, limit, startAfter, writeBatch, serverTimestamp, Timestamp, documentId,
-  getCountFromServer, runTransaction, onSnapshot
+  getCountFromServer, runTransaction, onSnapshot, increment
 };

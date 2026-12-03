@@ -12,6 +12,8 @@ frameworks. Firebase is loaded from Google's CDN (SDK version 12.19.0, set in
 - **The Admin** (one account) signs in to `dashboard.html` and can do everything: add teacher accounts, school settings, all quizzes and records, print, export, archive, back up, and edit students.
 - **Teachers** sign in with the username and password the Admin gave them. They see only the classes (grade + section) the Admin assigned to them, manage only their own quizzes, and ask the Admin for anything else (for example correcting a student's name).
 
+**Version 4.0** (December 2026): **Examinations** with their own access codes, eligibility checks and a separate **Exam results** page with result codes. See [section 21](#21-version-40-examinations-access-codes-and-separate-exam-results-2026-12-03).
+
 **Version 3.3** (November 2026): shared tabs and quizzes with permissions, teacher workspaces, bulk quiz actions, the student **Check My Results** portal, and a fix for restoring backups. See [section 14](#14-version-33-sharing-student-results-portal-bulk-quiz-actions-restore-fix).
 
 **Version 3.4** (November 2026): quizzes open per section, teachers can share in bulk, less text on screen, and resizable table columns. See [section 15](#15-version-34-opening-per-section-bulk-share-for-teachers-resizable-columns).
@@ -1030,3 +1032,40 @@ Student pages only (`index.html`, `quiz.html`, `my-results.html`, `about.html` f
 - **Footer:** EES logo, short description, links (My quizzes, About the platform), © year (updates itself) and *Developed by Ukesh Mainali* (links to About).
 - Limits: no website can stop operating-system screenshots, screen recorders or a photo of the screen. The guard keeps the questions off screen whenever fullscreen is off.
 - Tests: `dev-tests/v39/e2e39.mjs` (39 checks).
+
+## 21. Version 4.0: examinations, access codes and separate exam results (2026-12-03)
+
+Every quiz now has a **Type**: **Normal quiz** (default; every existing quiz stays normal and works exactly as before) or **Examination**. Nothing existing was deleted or rewritten. No Cloud Functions or server: everything is enforced by `firestore.rules`.
+
+### What students see
+- The start page has three areas: **Quizzes** (normal quizzes, unchanged), **Examinations** and **Exam results** (`exam-results.html`, also in the footer).
+- **Examinations** lists only exams open for the student's grade and section, with subject, questions, marks, time limit, availability and status (*Available, Not started yet, Ended, In progress, Submitted*).
+- **Enter** asks for the **examination access code**. When it is accepted, short instructions and **Start examination** appear; the exam then runs in the existing quiz screen (timer, fullscreen guard, saving and anti-cheat unchanged). One attempt per student, as before; **Allow retake** still works.
+- **Exam results**: choose grade, section and the examination, type roll number, the **result access code** and the student's **personal code** (the 8-character code on their Check My Results slip). Shown: exam, name, class, roll, marks, percentage, pass mark and pass/fail, submission time. Never questions, answers or answer sheets.
+- Messages: wrong code, results not published yet, result access closed, no result for these details.
+
+### What staff do
+1. **Edit** the quiz → **Type: Examination**. Grade and sections (all, or chosen ones) are the eligible students, as for any quiz. Open/Close per section works as before.
+2. Quizzes → **⋯ → Exam settings…**:
+   - **Examination access code**: *Generate*, *Custom…*, *Regenerate* (old code stops at once), *Copy*, **Code active** on/off (off = revoked), **Available from / until**.
+   - **Result access code**: a different code (the dialog refuses the same one), **Result access** on/off, **Publish results** / **Update results** / **Withhold**.
+3. Publishing grades any ungraded submission first, then writes one small result document per student. Press **Update results** after later submissions, regrading, or when the Admin renews personal codes. The report shows how many students have no personal code (they cannot see exam results until the Admin creates one on **Student results portal**).
+- Permissions: exam access settings = whoever may **edit** the quiz (owner, Admin, or a share with Edit); result settings = whoever may **manage its results** (owner, Admin, or a share with Manage results). Examinations are left out of **Check My Results** completely.
+- Multiple grades in one exam are not supported (a quiz has one grade everywhere: results, analysis, permissions). For "Grade 6 A, B and Grade 7 A", make one exam per grade.
+
+### How it is secured (no secret is in the website or in a document students can read)
+- Codes live in `examConfig/{quizId}`, readable only by staff who can see the quiz.
+- An active exam code is represented by `examGates/{SHA-256("ees-exam|quizId|CODE")}`, which students can never read. To test a code a student must first record the try in `examTries/{quizId_grade_section_roll}` (8 quick tries, then one a minute per student), then ask for `examPasses/{uid_quizId}`. The rules grant the pass only if the try matches an active gate **of that exam**, the exam is open for that grade and section, inside its time window, and the grade + section + roll number is a **registered student** (with that student ID).
+- The exam's questions (`quizContent`) and starting the attempt both require that pass. After a code is revoked or regenerated, nobody new gets in; students already writing can finish (their running attempt still opens the questions).
+- Result codes: `resultGates/{SHA-256("ees-result|quizId|CODE")}` (single read only, never listed). Results: `examResults/{SHA-256(quizId, grade, section, roll, RESULT CODE, PERSONAL CODE)}`, readable only while `examResultList/{quizId}` says *published* and the version matches (a new result code hides all older documents). Listing is refused, so a classmate who knows the result code cannot open another student's result without that student's personal code.
+- Limits: the exam start uses the existing student identification (grade, section, roll number of a registered student), so, as with normal quizzes, someone who knows a classmate's details and the class code could start the exam *as* that classmate (the real student then sees "started on another device"). Result pages are only as fresh as the last **Publish / Update**.
+
+### Upgrade steps (nothing is deleted)
+1. **Publish the new `firestore.rules`** in the Firebase console (Firestore → Rules) **before** uploading the files. New collections: `examConfig`, `examGates`, `examTries`, `examPasses`, `resultGates`, `examResultList`, `examResults`; changed: `quizzes` (type and window fields), `quizContent` and `attempts` (exam checks). No new index is needed.
+2. Upload the website files to GitHub (Netlify publishes them). New files: `exam-results.html`, `js/examCore.js`, `js/examAdmin.js`, `js/examResults.js`.
+3. If students should see exam results, make sure they have personal codes: **Student results portal → Access codes → Create codes**, and hand out the slips. The Check My Results portal itself may stay switched off.
+
+### Testing done
+- **68 security-rule tests** on the emulator (`dev-tests/v40/rules40.test.mjs`): all 12 scenarios plus forged counters, wrong-exam gates, closed and future exams, unregistered rolls, passes for another student, teacher permissions (owner, share without Edit, other teacher), result listing, withheld/published/version checks, and older quizzes without the new fields.
+- **37 browser checks** on the emulators with the real pages (`dev-tests/v40/e2e40.mjs`): codes generated and customised in Exam settings, normal quiz unchanged, exam list per class, wrong code, another exam's code, console reads of questions and codes refused, an eligible student completing an exam, a second student with the same code, a Grade 7 student refused, results pending → published, exam code refused as a result code, own result shown, classmate's result refused, regenerated result code, revoked exam code, withhold, result access off, phone layout without sideways scrolling. Also fixed: the student page could stay on "Looking for your record…" when a grade with one section was chosen after typing the roll number.
+

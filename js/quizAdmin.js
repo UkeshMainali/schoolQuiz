@@ -25,6 +25,7 @@ import { openShareDialog, describeShareChange, audienceFor, sharedSummary, loadS
 import { openQuizResults } from "./sharedResults.js";
 import { countAttempts, attemptIdParts } from "./records.js";
 import { logActivity } from "./auth.js";
+import { isExam, openExamSettings, clearExamData } from "./examAdmin.js";
 import {
   ALL, SHARED_QUIZZES, UNCATEGORIZED, addCategory, renameCategory, saveShares, deleteCategory, moveQuizzes,
   nameProblem, categoryOf, categoryName, updateStamp
@@ -912,6 +913,7 @@ export class QuizAdmin {
     const creator = creatorLabel(q);
     const owner = ownerLabel(q);
     const items = [
+      isExam(q) && (isAdmin() || a.edit || a.manageResults || a.view) ? `<button type="button" data-act="exam" data-id="${id}" data-icon="key">Exam settings…</button>` : "",
       a.move ? `<button type="button" data-act="move" data-id="${id}" data-icon="folder-open">Move to tab…</button>` : "",
       a.share ? `<button type="button" data-act="share" data-id="${id}" data-icon="user-group">Share…</button>` : "",
       (isAdmin() || a.full || a.edit || a.view) ? `<button type="button" data-act="key" data-id="${id}">View answer key</button>` : "",
@@ -923,7 +925,7 @@ export class QuizAdmin {
       <tr class="${sel ? "selected" : ""}">
         <td class="col-check"><input type="checkbox" data-select="${id}"${sel ? " checked" : ""} aria-label="Select ${escapeHtml(q.title)}"></td>
         <td>
-          <div class="quiz-title">${escapeHtml(q.title)}</div>
+          <div class="quiz-title">${escapeHtml(q.title)}${isExam(q) ? ' <span class="badge badge-exam" title="Examination: students need its access code">Exam</span>' : ""}</div>
           ${q.merged ? `<div class="small muted quiz-sub" title="${escapeHtml(lessons.map((l) => l.title).join(", "))}">${lessons.length} lessons merged</div>` : ""}
         </td>
         <td class="nowrap"><code class="quiz-id">${id}</code></td>
@@ -959,6 +961,7 @@ export class QuizAdmin {
     if (!quiz) return;
     const act = btn.dataset.act;
     if (act === "live") { this.run(() => openClassroom(quiz)); return; }
+    if (act === "exam") { this.run(() => openExamSettings(quiz, { onChanged: () => this.renderList() })); return; }
     const a = quizAccess(quiz);
     const need = { toggle: "publish", archive: "archive", unarchive: "archive", edit: "edit", move: "move", delete: "del", share: "share", results: "viewResults", key: "view" }[act];
     try {
@@ -1015,6 +1018,8 @@ export class QuizAdmin {
     const durationChanged = values.durationMin !== quizDuration(quiz);
     const meta = { title: values.title, description: values.description, passPercent: values.passPercent, durationMin: values.durationMin,
       minTimeMin: values.minTimeMin, minQuestionSec: values.minQuestionSec, ...updateStamp() };
+    const typeChanged = values.assessmentType !== (quiz.assessmentType || "normal");
+    if (typeChanged) meta.assessmentType = values.assessmentType;
     if (!lockClasses) Object.assign(meta, { grade: values.grade, sections: values.sections });
     // A new grade: the old grade's open sections no longer apply, so the quiz closes.
     if (!lockClasses && values.grade !== (quiz.grade || "") && quiz.active) Object.assign(meta, { active: false, openSections: [] });
@@ -1039,6 +1044,7 @@ export class QuizAdmin {
     if (gradeChanged && !lockClasses) notes.push("Only students of the chosen grade and sections see it.");
     if (passChanged) notes.push("Existing results now show Needs regrading so the new pass mark can be applied.");
     if (durationChanged) notes.push(values.durationMin ? `Time limit: ${durationLabel(values.durationMin, { long: true })} for attempts started from now on.` : "No time limit for attempts started from now on.");
+    if (typeChanged) notes.push(values.assessmentType === "examination" ? "It is now an examination: set its access codes under ⋯ → Exam settings." : "It is now a normal quiz.");
     appNotice(`Saved "${values.title}". ${notes.join(" ")}`.trim(), "success");
     await reloadQuizzes();
   }
@@ -1052,6 +1058,8 @@ export class QuizAdmin {
       check: "Yes, permanently delete this quiz"
     });
     if (!res) return;
+    // An examination's codes go first (the rules check them against the quiz).
+    if (isExam(quiz)) await clearExamData(quiz).catch((err) => console.warn("Could not remove the exam codes", err));
     const batch = writeBatch(db);
     ["quizzes", "quizContent", "answerKeys"].forEach((c) => batch.delete(doc(db, c, quiz.id)));
     await batch.commit();
@@ -1477,6 +1485,10 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
         <section class="me-col">
           <h3 class="me-title">Details</h3>
           <div class="field"><label for="eqName">Title</label><input type="text" id="eqName" maxlength="120" required></div>
+          <div class="field"><label for="eqType">Type</label><select id="eqType">
+            <option value="normal">Normal quiz</option>
+            <option value="examination"${Array.isArray(quiz.questions) ? " disabled" : ""}>Examination</option>
+          </select></div>
           ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
             <select id="eqGrade">${grades.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join("")}${quiz.grade ? "" : '<option value="">Any grade (older quiz)</option>'}</select></div>
           <div class="field"><span class="label">Sections</span><div class="class-secs" id="eqSecs"></div></div>`}
@@ -1514,6 +1526,7 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
     renderSecs();
   });
   q("#eqDesc").value = quiz.description || "";
+  q("#eqType").value = quiz.assessmentType === "examination" ? "examination" : "normal";
   q("#eqPass").value = quiz.passPercent ?? "";
   bindDurationField(backdrop);
   document.body.appendChild(backdrop);
@@ -1537,7 +1550,7 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
       const grade = lockClasses ? (quiz.grade || "") : q("#eqGrade").value;
       const sections = lockClasses ? (quiz.sections || []) : grade ? chosenSecs.filter((x) => mySections(teacher.settings, grade).includes(x)) : [];
       if (!lockClasses && !isAdmin() && (!grade || !sections.length)) { q("[data-err]").textContent = "Choose a grade and at least one of your sections."; return; }
-      done({ title, grade, sections, description: q("#eqDesc").value.trim(), passPercent: pass, durationMin, ...mins });
+      done({ title, grade, sections, description: q("#eqDesc").value.trim(), passPercent: pass, durationMin, assessmentType: q("#eqType").value, ...mins });
     });
   });
 }

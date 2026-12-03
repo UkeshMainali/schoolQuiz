@@ -1319,3 +1319,30 @@ th:last-child > .col-grip { right: 0; }
 .table-actions .qcols { display: inline-flex; }
 .qsearch.qsearch-wide { flex: 2 1 300px; max-width: 460px; }
 .imp-title { width: 100%; min-width: 220px; }
+
+/* ---- v4.0: examinations ---- */
+.badge-exam { background: var(--primary-soft); color: var(--primary); font-size: 0.68rem; vertical-align: 1px; margin-left: 4px; }
+.modal.exam-settings { max-width: 880px; padding: 0; }
+.exam-settings .me-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.exam-settings .me-head h2 { margin: 0; }
+.exam-settings [data-es="body"] { padding: 18px 24px 22px; }
+.es-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 16px; color: var(--muted); }
+.es-sub b { color: var(--text); }
+.es-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.es-part { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; border-top: 3px solid var(--primary); }
+.es-part.es-result { border-top-color: var(--success); }
+.es-part h3 { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; margin: 0 0 12px; }
+.es-exam h3 i { color: var(--primary); }
+.es-result h3 i { color: var(--success); }
+.es-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border-radius: var(--radius-sm); background: var(--neutral-soft, #f2f4f7); }
+.es-code code { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.06em; word-break: break-all; }
+.es-code.is-empty code { font-size: 0.9rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.es-code-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.es-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.es-row-end { justify-content: flex-end; margin-top: 8px; }
+.es-window { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 8px; }
+.es-window .field { margin: 0; }
+.es-window input { height: 38px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; font-size: 0.85rem; padding-left: 8px; padding-right: 6px; }
+.es-report { margin: 10px 0 0; }
+.es-busy { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; color: var(--muted); }
+@media (max-width: 760px) { .es-grid, .es-window { grid-template-columns: 1fr; } }
