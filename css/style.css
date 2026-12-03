@@ -652,7 +652,7 @@ kbd, .kbd {
 }
 
 /* ---- v3.3: Check My Results (student) ---- */
-.portal-entry { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--text); transition: border-color .15s, box-shadow .15s; }
+.portal-entry { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; text-decoration: none; color: var(--text); transition: border-color .15s, box-shadow .15s; }
 .portal-entry:hover { text-decoration: none; border-color: var(--primary-line); box-shadow: var(--shadow-pop); }
 .portal-entry:focus-visible { outline: none; box-shadow: var(--ring); }
 .portal-entry-icon, .portal-badge { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--primary); font-size: 1.1rem; }

@@ -26,10 +26,12 @@ export class PortalAdmin {
     this.el = container;
     this.cls = { grade: "", section: "" };
     this.quizFilter = { search: "", grade: "" };
+    this.codeSearch = "";
     this.el.addEventListener("click", (e) => this.onClick(e));
     this.el.addEventListener("change", (e) => this.onChange(e));
     this.el.addEventListener("input", (e) => {
       if (e.target.matches("[data-pq=search]")) { this.quizFilter.search = e.target.value; this.renderQuizzes(); }
+      if (e.target.matches("[data-pc=search]")) { this.codeSearch = e.target.value; this.renderCodes(); }
     });
     onTeacherChange((what) => { if (this.shown && !this.dirty && (what === "quizzes" || what === "categories")) this.renderQuizzes(); });
   }
@@ -96,6 +98,7 @@ export class PortalAdmin {
       <div class="card table-card" data-collapse="portal:codes">
         <div class="card-head"><div><h2>Access codes</h2></div></div>
         <div class="qtoolbar">
+          <label class="qsearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-pc="search" placeholder="Search" aria-label="Search students by name, roll number or code" value="${escapeHtml(this.codeSearch)}"></label>
           <div class="qfilter"><select data-pc="grade" aria-label="Grade"><option value="">Choose a grade</option>${teacher.settings.grades.map((g) => `<option value="${escapeHtml(g)}"${g === this.cls.grade ? " selected" : ""}>Grade ${escapeHtml(g)}</option>`).join("")}</select></div>
           <div class="qfilter"><select data-pc="section" aria-label="Section"><option value="">All sections</option>${(this.cls.grade ? sectionsFor(teacher.settings, this.cls.grade) : []).map((s) => `<option value="${escapeHtml(s)}"${s === this.cls.section ? " selected" : ""}>Section ${escapeHtml(s)}</option>`).join("")}</select></div>
           <div class="qtoolbar-end"><button type="button" class="btn btn-small" data-p="publish" data-icon="rotate">Publish latest results now</button></div>
@@ -160,15 +163,31 @@ export class PortalAdmin {
       .sort((a, b) => String(a.section).localeCompare(String(b.section)) || Number(a.rollNo) - Number(b.rollNo));
   }
 
+  /** Students shown in the table: the chosen class, narrowed by the search (a search alone looks through every grade). */
+  shownStudents() {
+    const term = this.codeSearch.trim().toLowerCase();
+    if (!term) return this.classStudents();
+    const plain = term.replace(/[^a-z0-9]/g, "");
+    const base = this.cls.grade ? this.classStudents()
+      : allStudents().slice().sort((a, b) => String(a.grade).localeCompare(String(b.grade), undefined, { numeric: true }) || String(a.section).localeCompare(String(b.section)) || Number(a.rollNo) - Number(b.rollNo));
+    return base.filter((s) => {
+      const code = String(this.keys.get(s.id)?.code || "").toLowerCase();
+      return String(s.name || "").toLowerCase().includes(term) || String(s.rollNo) === term
+        || (plain.length >= 3 && code.includes(plain));
+    });
+  }
+
   renderCodes() {
     const box = this.el.querySelector("[data-p=codes]");
-    if (!this.cls.grade) { box.innerHTML = ''; return; }
-    const list = this.classStudents();
-    const missing = list.filter((s) => !this.keys.has(s.id)).length;
-    box.innerHTML = `<div class="actions-row">
+    const searching = !!this.codeSearch.trim();
+    if (!this.cls.grade && !searching) { box.innerHTML = ''; return; }
+    const classList = this.cls.grade ? this.classStudents() : [];
+    const list = this.shownStudents();
+    const missing = classList.filter((s) => !this.keys.has(s.id)).length;
+    box.innerHTML = `${!this.cls.grade ? "" : `<div class="actions-row">
         <button type="button" class="btn btn-primary" data-p="issue-missing" data-icon="key"${missing ? "" : " disabled"}>Create codes for ${pluralize(missing, "student")} without one</button>
-        <button type="button" class="btn" data-p="print" data-icon="print"${list.some((s) => this.keys.has(s.id)) ? "" : " disabled"}>Print code slips</button>
-      </div>
+        <button type="button" class="btn" data-p="print" data-icon="print"${classList.some((s) => this.keys.has(s.id)) ? "" : " disabled"}>Print code slips</button>
+      </div>`}
       <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Student</th><th>Class</th><th class="num">Roll</th><th>Access code</th><th class="actions-col">Actions</th></tr></thead>
       <tbody>${list.map((s) => {
         const k = this.keys.get(s.id);
@@ -176,7 +195,7 @@ export class PortalAdmin {
           <td>${k ? `<code class="code-pill">${escapeHtml(formatCode(k.code))}</code>` : '<span class="muted small">No code</span>'}</td>
           <td class="actions-cell"><button type="button" class="btn btn-small" data-pcode="${escapeHtml(s.id)}">${k ? "New code" : "Create code"}</button>
           ${k ? `<button type="button" class="btn btn-small btn-danger" data-prm="${escapeHtml(s.id)}">Remove</button>` : ""}</td></tr>`;
-      }).join("") || '<tr><td colspan="5" class="empty">No registered students in this class.</td></tr>'}</tbody></table></div>`;
+      }).join("") || `<tr><td colspan="5" class="empty">${searching ? "No students match." : "No registered students in this class."}</td></tr>`}</tbody></table></div>`;
   }
 
   onChange(e) {
