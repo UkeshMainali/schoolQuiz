@@ -515,13 +515,25 @@ input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(0.9
   .btn-header { width: 38px; padding: 0; }
 }
 
-/* Footer with creator credit */
-.site-footer {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
-  padding: 28px 16px 40px; color: var(--muted); font-size: 0.85rem; text-align: center;
-}
-.site-footer a { color: var(--text-2); font-weight: 600; display: inline-flex; align-items: center; gap: 5px; }
+/* Footer (student pages, v3.9) */
+.site-footer { background: var(--surface); border-top: 1px solid var(--border); color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
+.sf-inner, .sf-bottom { max-width: 1200px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.sf-inner { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px 40px; flex-wrap: wrap; padding-top: 28px; padding-bottom: 22px; }
+.sf-brand { flex: 1 1 260px; min-width: 0; }
+.sf-logo { display: inline-flex; }
+.sf-logo img { height: 32px; width: auto; display: block; }
+.sf-tag { margin: 10px 0 0; max-width: 360px; color: var(--muted); line-height: 1.5; }
+.sf-links { display: flex; gap: 8px 24px; flex-wrap: wrap; padding-top: 6px; }
+.site-footer a { color: var(--text-2); font-weight: 600; }
 .site-footer a:hover { color: var(--primary); text-decoration: none; }
+.sf-bottom { display: flex; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 18px; border-top: 1px solid var(--border); font-size: 0.8125rem; }
+@media (max-width: 560px) {
+  .sf-inner, .sf-bottom { padding-left: 16px; padding-right: 16px; }
+  .sf-inner { flex-direction: column; gap: 14px; padding-top: 22px; padding-bottom: 18px; }
+  .sf-brand { flex: none; }
+  .sf-links { padding-top: 0; }
+  .sf-bottom { flex-direction: column; }
+}
 .dot-sep { color: var(--border-strong); margin: 0 2px; }
 .fa-instagram { color: #c13584; }
 
@@ -559,11 +571,6 @@ input[type="checkbox"]:active, input[type="radio"]:active { transform: scale(0.9
 
 /* Wrapped form rows: the row gap only spaces columns; fields keep their own bottom margin. */
 .row { row-gap: 0; column-gap: 16px; }
-/* Narrow screens: footer credit on its own line, no dangling separator. */
-@media (max-width: 520px) {
-  .site-footer > .dot-sep:nth-last-child(2) { display: none; }
-  .site-footer > span:last-child { flex-basis: 100%; }
-}
 
 /* ------------------------------------------------------------- skeletons */
 .skel {
@@ -719,3 +726,7 @@ kbd, .kbd {
   .assess-side { flex-direction: row; align-items: center; justify-content: space-between; }
   .ring { width: 64px; height: 64px; } .ring span { width: 48px; height: 48px; font-size: 0.85rem; }
 }
+/* Short pages keep the footer at the bottom of the window. */
+body:has(> .site-footer) { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+body:has(> .site-footer) > main { flex: 1 0 auto; }
+body:has(> .site-footer) > .site-footer { flex-shrink: 0; }

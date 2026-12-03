@@ -78,14 +78,27 @@
 
     <!-- Quiz list -->
     <section id="homeView" hidden>
-      <div class="profile-bar card">
-        <div>
-          <div class="profile-name" id="profileName"></div>
-          <div class="muted small" id="profileMeta"></div>
+      <div class="student-card card">
+        <div class="student-id">
+          <span class="student-avatar" id="profileAvatar" aria-hidden="true"></span>
+          <div class="student-id-text">
+            <div class="profile-name" id="profileName"></div>
+            <dl class="student-facts" id="profileMeta"></dl>
+          </div>
         </div>
-        <div class="profile-actions">
-          <button type="button" id="editProfileBtn" class="btn btn-small">Change details</button>
-          <button type="button" id="switchStudentBtn" class="btn btn-small">Not you? Switch student</button>
+        <div class="student-actions">
+          <button type="button" id="editProfileBtn" class="btn" data-icon="none"><i class="fa-solid fa-user-pen" aria-hidden="true"></i>Edit my details</button>
+          <button type="button" id="switchStudentBtn" class="btn btn-switch" data-icon="none"><i class="fa-solid fa-right-left" aria-hidden="true"></i>Switch student</button>
+        </div>
+      </div>
+
+      <div id="allDone" class="card all-done" hidden>
+        <span class="all-done-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+        <h2 id="allDoneTitle">All quizzes completed</h2>
+        <p id="allDoneText" class="muted">There are no quizzes left for you right now.</p>
+        <div class="all-done-actions">
+          <button type="button" id="allDoneSwitch" class="btn btn-primary btn-lg" data-icon="none"><i class="fa-solid fa-right-left" aria-hidden="true"></i>Switch student</button>
+          <button type="button" id="allDoneEdit" class="btn btn-lg" data-icon="none"><i class="fa-solid fa-user-pen" aria-hidden="true"></i>Edit my details</button>
         </div>
       </div>
 
@@ -99,12 +112,22 @@
   </main>
 
   <footer class="site-footer">
-    <span>Exam Evaluation System</span>
-    <span class="dot-sep" aria-hidden="true">·</span>
-    <a href="about.html">About</a>
-    <span class="dot-sep" aria-hidden="true">·</span>
-    <span>Created by <a href="https://www.instagram.com/mainaliukesh.143783333/" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-instagram" aria-hidden="true"></i> @mainaliukesh.143783333</a></span>
+    <div class="sf-inner">
+      <div class="sf-brand">
+        <a href="index.html" class="sf-logo"><img src="assets/img/ees-logo.png" alt="EES — Exam Evaluation System" width="533" height="160"></a>
+        <p class="sf-tag">A smarter platform for classroom assessments and examinations.</p>
+      </div>
+      <nav class="sf-links" aria-label="Footer">
+        <a href="index.html" data-icon="none">My quizzes</a>
+        <a href="about.html" data-icon="none">About the platform</a>
+      </nav>
+    </div>
+    <div class="sf-bottom">
+      <span>&copy; <span data-year>2026</span> Exam Evaluation System</span>
+      <span>Developed by <a href="about.html" data-icon="none">Ukesh Mainali</a></span>
+    </div>
   </footer>
+  <script src="js/footer.js" defer></script>
 
   <!-- Confirm before starting -->
   <div id="confirmModal" class="modal-backdrop" hidden>

@@ -1014,3 +1014,19 @@ Tests: 18 browser checks (`e2e37b.mjs`).
 - **Import:** each new quiz's title can be edited in the list at the bottom of the import screen before pressing Add (separate quizzes; a merged quiz keeps its own title field). The quiz ID still comes from the lesson id.
 - **About page:** journey extended with v3.6 (first real class), v3.7 (minimum time, filters, retakes) and v3.8 (Excel question banks, now). Numbers updated: 11 days, 14 releases, 20,000+ lines, 300+ checks, 50 modules.
 - Tests: `e2e38b.mjs` (11).
+
+## 20. Version 3.9: student interface and fullscreen exam security (2026-12-03)
+
+Student pages only (`index.html`, `quiz.html`, `my-results.html`, `about.html` footer). Admin and teacher pages, Firestore data, rules and result calculation are unchanged. No extra Firestore reads or writes.
+
+- **Student card** (start page): initials, name and Roll no. / Grade / Section chips, with two clear buttons that stay in the same place: **Edit my details** and **Switch student**. After Switch student, **Cancel** brings back the previous student.
+- **All quizzes completed:** when every open quiz is submitted, a completion card appears with a large **Switch student** button and **Edit my details**. When no quiz is open for the class, the same card says so.
+- **Exam isolation:** once the quiz begins, the site header is removed (it was sticky and see-through, with a link away from the quiz), the quiz bar (title, question number, progress) stays at the top on a solid background, and the page cannot scroll behind open dialogs.
+- **Fullscreen required:** on devices that support fullscreen, **Begin / Continue** first switches to fullscreen; questions are not shown, and a timed quiz's timer is not started, until it is on. If the browser refuses, a message says fullscreen is required.
+- **Fullscreen guard:** if fullscreen goes off during the quiz (Esc, the browser's exit control, a tab switch, or the browser dropping it), a full-window screen *Fullscreen mode required* covers the quiz at once. The quiz underneath is hidden (not only covered), inert and cannot scroll. **Return to fullscreen** brings back the same question with every answer. Each exit is counted once in *Fullscreen exits* (a 1-second local check catches browsers that drop fullscreen without an event).
+- **Timer:** the time limit is enforced by the server (the security rules refuse answers after the deadline), so it cannot be paused; the guard shows the time left instead. Repeated exits therefore never add time, and the countdown stays correct after sleep, reloads or a background tab.
+- Tab switches keep the existing rules (question hidden, recorded, warning on return). If the tab switch also dropped fullscreen, only the guard is shown.
+- Phones without the Fullscreen API (iPhone Safari) cannot enter fullscreen at all; on those the quiz runs as before with the other protections, so those students are not blocked.
+- **Footer:** EES logo, short description, links (My quizzes, About the platform), © year (updates itself) and *Developed by Ukesh Mainali* (links to About).
+- Limits: no website can stop operating-system screenshots, screen recorders or a photo of the screen. The guard keeps the questions off screen whenever fullscreen is off.
+- Tests: `dev-tests/v39/e2e39.mjs` (39 checks).

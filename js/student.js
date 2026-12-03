@@ -18,6 +18,7 @@ let profile = storage.get(PROFILE_KEY);
 let quizzes = [];
 let statuses = new Map();
 let pendingStart = null;
+let previousProfile = null; // the student before "Switch student" (Cancel brings them back)
 
 // ------------------------------------------------------------------ profile
 // The student types roll number, grade and section. The registered name is
@@ -135,10 +136,10 @@ function showProfileForm(editing, message = "") {
   hideNotice($("notice"));
   $("homeView").hidden = true;
   $("profileCard").hidden = false;
-  $("profileTitle").textContent = editing ? "Check your details" : "Welcome! Find yourself";
+  $("profileTitle").textContent = editing ? "Edit my details" : "Welcome! Find yourself";
   $("profileIntro").textContent = message || "";
   $("profileIntro").hidden = !message;
-  $("cancelProfileBtn").hidden = !editing;
+  $("cancelProfileBtn").hidden = !(editing || previousProfile);
   fillSelect($("grade"), settings.grades.map((g) => ({ value: g, label: `Grade ${g}` })), "Choose grade");
   $("rollNo").value = editing && profile ? profile.roll : "";
   $("grade").value = editing && profile && settings.grades.includes(profile.grade) ? profile.grade : (settings.grades.length === 1 ? settings.grades[0] : "");
@@ -191,6 +192,7 @@ async function onSaveProfile(e) {
     }
   } else return;
   storage.set(PROFILE_KEY, profile);
+  previousProfile = null;
   await showHome();
 }
 
@@ -235,7 +237,11 @@ async function showHome({ sync = true } = {}) {
   $("profileCard").hidden = true;
   $("homeView").hidden = false;
   $("profileName").textContent = profile.name;
-  $("profileMeta").textContent = `Roll no. ${profile.roll} · Grade ${profile.grade} · Section ${profile.section}`;
+  $("profileAvatar").textContent = initials(profile.name);
+  $("profileMeta").innerHTML = [["Roll no.", profile.roll], ["Grade", profile.grade], ["Section", profile.section]]
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join("");
+  $("allDone").hidden = true;
+  document.querySelector(".list-head").hidden = false;
   $("quizList").innerHTML = skeleton("list", { rows: 4 });
   $("progressText").textContent = "";
   try {
@@ -253,6 +259,25 @@ async function showHome({ sync = true } = {}) {
   }
 }
 
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+/** The completion card: every open quiz is done, or there is no quiz open. */
+function showAllDone(kind) {
+  const box = $("allDone");
+  box.hidden = !kind;
+  if (!kind) return;
+  const empty = kind === "empty";
+  box.classList.toggle("is-empty", empty);
+  box.querySelector(".all-done-icon i").className = empty ? "fa-regular fa-calendar" : "fa-solid fa-check";
+  $("allDoneTitle").textContent = empty ? "No quizzes open right now" : "All quizzes completed";
+  $("allDoneText").textContent = empty
+    ? `Nothing is open for Grade ${profile.grade}, Section ${profile.section} yet.`
+    : "There are no quizzes left for you right now.";
+}
+
 function statusOf(quiz) {
   const s = statuses.get(quiz.id) || { state: "unknown" };
   if (s.state === "mine" && s.attempt.status === "submitted") return { key: "done", label: "Completed", badge: "badge-success", when: s.attempt.submittedAt };
@@ -263,11 +288,14 @@ function statusOf(quiz) {
 }
 
 function renderQuizList() {
+  document.querySelector(".list-head").hidden = !quizzes.length;
   if (!quizzes.length) {
-    $("quizList").innerHTML = `<div class="card empty">There are no quizzes for Grade ${escapeHtml(profile.grade)}, Section ${escapeHtml(profile.section)} right now. Please wait for your teacher to open one, then refresh this page.</div>`;
+    $("quizList").innerHTML = "";
+    showAllDone("empty");
     return;
   }
   const done = quizzes.filter((q) => statusOf(q).key === "done").length;
+  showAllDone(done === quizzes.length ? "done" : "");
   $("progressText").textContent = `${done} of ${pluralize(quizzes.length, "quiz", "quizzes")} completed`;
   $("quizList").innerHTML = quizzes.map((q) => {
     const st = statusOf(q);
@@ -376,15 +404,29 @@ $("profileForm").addEventListener("submit", onSaveProfile);
 $("grade").addEventListener("change", () => updateSectionOptions());
 $("section").addEventListener("change", () => checkRollLive());
 $("rollNo").addEventListener("input", () => checkRollLive());
-$("cancelProfileBtn").addEventListener("click", () => showHome({ sync: false }));
-$("editProfileBtn").addEventListener("click", () => showProfileForm(true));
-$("switchStudentBtn").addEventListener("click", () => {
+$("cancelProfileBtn").addEventListener("click", () => {
+  if (previousProfile) {
+    // Changed their mind after "Switch student": back to the same student.
+    profile = previousProfile;
+    previousProfile = null;
+    storage.set(PROFILE_KEY, profile);
+  }
+  showHome({ sync: false });
+});
+const editDetails = () => { previousProfile = null; showProfileForm(true); };
+const switchStudent = () => {
+  if (profile) previousProfile = profile;
   storage.remove(PROFILE_KEY);
   storage.remove(ACTIVE_KEY);
   storage.remove(PENDING_KEY);
   profile = null;
   showProfileForm(false);
-});
+  window.scrollTo({ top: 0 });
+};
+$("editProfileBtn").addEventListener("click", editDetails);
+$("switchStudentBtn").addEventListener("click", switchStudent);
+$("allDoneEdit").addEventListener("click", editDetails);
+$("allDoneSwitch").addEventListener("click", switchStudent);
 $("quizList").addEventListener("click", onQuizListClick);
 $("confirmBack").addEventListener("click", () => { $("confirmModal").hidden = true; pendingStart = null; });
 $("confirmStart").addEventListener("click", confirmStart);

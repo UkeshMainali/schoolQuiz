@@ -89,9 +89,6 @@
 }
 
 /* ---- Student homepage ---- */
-.profile-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 20px; margin-bottom: 20px; }
-.profile-name { font-weight: 700; font-size: 1.1rem; }
-.profile-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .list-head h1 { margin: 0; font-size: 1.35rem; }
 .quiz-list { display: grid; gap: 10px; }
@@ -101,7 +98,6 @@
 .quiz-item-title { font-size: 1.05rem; margin: 0 0 4px; }
 .quiz-item { transition: border-color 0.12s, box-shadow 0.12s; }
 .quiz-item:hover { border-color: var(--primary-line); }
-.profile-actions .btn { min-height: var(--control-sm); padding: 0 12px; font-size: 0.85rem; }
 .quiz-item-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 0.9rem; margin-bottom: 2px; }
 .quiz-item-side { display: flex; flex-direction: row; align-items: center; gap: 14px; flex-shrink: 0; text-align: right; }
 .form-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
@@ -156,3 +152,100 @@ body.timed .quiz-top { padding-right: 168px; }
 /* Minimum time (v3.7): a locked Next / Review button shakes when pressed */
 .wait-flash { animation: wait-shake 0.35s ease; }
 @keyframes wait-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* ------------------------------------------------ v3.9: student card */
+.student-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 24px; margin-bottom: 20px; }
+.student-id { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 280px; }
+.student-avatar {
+  flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-line);
+  font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; letter-spacing: 0.02em;
+}
+.student-id-text { min-width: 0; flex: 1 1 auto; }
+.student-facts div { white-space: nowrap; }
+.profile-name { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; letter-spacing: -0.015em; line-height: 1.3; word-break: break-word; }
+.student-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.student-facts div { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--subtle); border: 1px solid var(--border); font-size: 0.8125rem; }
+.student-facts dt { color: var(--muted); }
+.student-facts dd { margin: 0; font-weight: 700; color: var(--text); }
+.student-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.student-actions .btn { gap: 8px; padding: 0 14px; }
+.btn-switch { background: var(--primary-soft); border-color: var(--primary-line); color: var(--primary); }
+.btn-switch:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: #fff; }
+@media (max-width: 560px) {
+  .student-card { padding: 18px; }
+  .student-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .student-avatar { flex-basis: 44px; width: 44px; height: 44px; font-size: 0.95rem; }
+}
+
+/* All quizzes completed / nothing open */
+.all-done { text-align: center; padding: 36px 24px; margin-bottom: 24px; }
+.all-done-icon {
+  width: 60px; height: 60px; margin: 0 auto 14px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--success-soft); color: var(--success); border: 1px solid var(--success-line); font-size: 1.5rem;
+}
+.all-done.is-empty .all-done-icon { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-line); }
+.all-done h2 { font-size: 1.3rem; margin-bottom: 6px; }
+.all-done p { margin: 0 auto 22px; max-width: 420px; }
+.all-done-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.all-done-actions .btn { gap: 8px; padding: 0 22px; }
+.all-done-actions .btn-primary { min-width: 220px; }
+@media (max-width: 560px) {
+  .all-done { padding: 28px 18px; }
+  .all-done-actions { flex-direction: column; }
+  .all-done-actions .btn { width: 100%; }
+}
+
+/* ------------------------------------------------ v3.9: exam isolation */
+/* Once the quiz begins, the page shows the exam and nothing else: no site
+   header (it was sticky and see-through, with a link away from the quiz),
+   a solid background, and no page scrolling behind any dialog. */
+body.quiz-active { background: var(--bg); }
+body.quiz-active .site-header { display: none; }
+body.quiz-active .quiz-container { padding-top: 0; }
+body.quiz-active .quiz-top {
+  position: sticky; top: 0; z-index: 20; margin: 0 -16px 16px; padding: 16px 16px 12px;
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+body.quiz-active.timed .quiz-top { padding-right: 184px; }
+body.quiz-active #reviewScreen { margin-top: 24px; }
+body.quiz-page:has(.modal-backdrop:not([hidden])), body.fs-locked { overflow: hidden; }
+@media (max-width: 560px) {
+  body.quiz-active.timed .quiz-top { padding-right: 16px; }
+}
+
+/* ------------------------------------------------ v3.9: fullscreen guard */
+/* Fixed to the viewport at body level (a sibling of <main>), so nothing on
+   the page can show around it. The quiz under it is hidden, not just covered. */
+body.fs-locked main, body.fs-locked .quiz-timer, body.fs-locked #leaveModal,
+body.fs-locked #submitModal, body.fs-locked .obscure-cover { visibility: hidden; }
+.fs-guard {
+  position: fixed; inset: 0; z-index: 110;
+  display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+  background: var(--bg); overflow-y: auto; overscroll-behavior: contain;
+}
+.fs-guard:not([hidden]) { animation: fade-in var(--t) ease-out; }
+.fs-guard-box {
+  width: 100%; max-width: 440px; text-align: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop); padding: 32px 28px 28px;
+}
+.fs-guard-icon {
+  width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-line); font-size: 1.6rem;
+}
+.fs-guard h2 { font-size: 1.3rem; margin-bottom: 8px; }
+.fs-guard p { color: var(--text-2); margin: 0 0 20px; }
+.fs-guard-time {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: var(--radius-pill);
+  background: var(--warning-soft); border: 1px solid var(--warning-line); color: var(--warning) !important; font-weight: 600; font-size: 0.9rem;
+}
+.fs-guard-time b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.fs-guard .notice { text-align: left; }
+.fs-guard .btn { width: 100%; gap: 8px; }
+/* Time-up dialog stays above the guard while the answers are being submitted. */
+#timeUpModal { z-index: 120; }
+@media (max-width: 520px) { .fs-guard-box { padding: 26px 18px 20px; } }

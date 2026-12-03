@@ -46,7 +46,7 @@
         <li>You must answer <b>every question</b> before you can submit. You can change your answers until then.</li>
         <li>Your answers are saved as you go, so a refresh will not lose them.</li>
         <li>Stay on this page. If you switch to another tab or app, the question is hidden, and this is recorded and shown to your teacher.</li>
-        <li>The quiz opens in fullscreen when your device allows it.</li>
+        <li>The quiz runs in fullscreen. If you leave fullscreen, the questions are hidden until you return.</li>
         <li>Shortcut keys (F1 to F12, Esc, Tab, Alt, Ctrl shortcuts) are turned off until you submit. Typing in answer boxes works as normal.</li>
       </ul>
       <button type="button" id="beginBtn" class="btn btn-primary btn-block">Begin quiz</button>
@@ -61,11 +61,6 @@
           <span id="saveStatus" class="save-status"></span>
         </div>
         <div class="progress" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
-      </div>
-
-      <div id="fullscreenBanner" class="notice notice-warning fs-banner" hidden>
-        <span>You left fullscreen mode.</span>
-        <button type="button" id="fullscreenBtn" class="btn btn-small">Return to fullscreen</button>
       </div>
 
       <article class="card question-card protected" id="questionCard">
@@ -161,6 +156,18 @@
       <h2 id="timeUpTitle">Time is up</h2>
       <p id="timeUpText">Submitting your answers…</p>
       <div class="actions"><button type="button" class="btn btn-primary" id="timeUpRetry" hidden>Try again now</button></div>
+    </div>
+  </div>
+
+  <!-- Fullscreen guard (v3.9): covers the whole quiz while fullscreen is off -->
+  <div id="fsGuard" class="fs-guard" role="alertdialog" aria-modal="true" aria-labelledby="fsGuardTitle" aria-describedby="fsGuardText" hidden>
+    <div class="fs-guard-box">
+      <span class="fs-guard-icon" aria-hidden="true"><i class="fa-solid fa-shield-halved"></i></span>
+      <h2 id="fsGuardTitle">Fullscreen mode required</h2>
+      <p id="fsGuardText">You have exited fullscreen mode. To continue your examination, please return to fullscreen mode.</p>
+      <p id="fsGuardTime" class="fs-guard-time" hidden><i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span>Time left</span><b id="fsGuardClock">--:--</b></p>
+      <div id="fsGuardError" class="notice notice-error" role="alert" hidden></div>
+      <button type="button" id="fsGuardBtn" class="btn btn-primary btn-lg" data-icon="none"><i class="fa-solid fa-expand" aria-hidden="true"></i>Return to fullscreen</button>
     </div>
   </div>
 

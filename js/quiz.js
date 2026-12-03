@@ -20,7 +20,7 @@ const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
   "loading", "notice", "errorCard", "errorText", "errorRetry", "introCard", "introTitle", "introDetails",
   "beginBtn", "questionScreen", "quizTitle", "questionCounter", "saveStatus", "progressBar",
-  "fullscreenBanner", "fullscreenBtn", "questionCard", "questionType", "questionMarks", "questionText",
+  "fsGuard", "fsGuardText", "fsGuardTime", "fsGuardClock", "fsGuardError", "fsGuardBtn", "questionCard", "questionType", "questionMarks", "questionText",
   "questionImage", "answerArea", "prevBtn", "nextBtn", "reviewBtn", "navigatorGrid", "reviewScreen",
   "reviewSummary", "reviewWarning", "reviewGrid", "backToQuizBtn", "submitBtn", "doneCard", "doneText",
   "submitModal", "submitModalText", "submitError", "submitCancel", "submitConfirm", "leaveModal",
@@ -60,13 +60,18 @@ const state = {
   beganAt: null,        // when Begin was pressed (server clock for timed quizzes)
   seen: {},             // qid -> when it was first shown
   lastShownAt: 0,
-  warned: {}
+  warned: {},
+  // Fullscreen guard (v3.9): on devices that support fullscreen, the quiz is
+  // shown only in fullscreen. While it is off, the guard covers everything.
+  fsEnforced: false,
+  fsLocked: false
 };
 
 let stopAntiCheat = null;
 let saveTimer = null;
 let tickTimer = null;
 let gateTimer = null;
+let fsWatchTimer = null;
 
 // ------------------------------------------------------------------ helpers
 
@@ -168,9 +173,12 @@ function clearLocal() {
 
 function stopMonitoring() {
   clearInterval(tickTimer);
+  clearInterval(fsWatchTimer);
   stopAntiCheat?.();
   stopAntiCheat = null;
   setObscured(false);
+  setFsLock(false);
+  state.fsEnforced = false;
   clearInterval(saveTimer);
   document.body.classList.remove("quiz-active");
   if (isFullscreen()) document.exitFullscreen?.().catch(() => {});
@@ -411,6 +419,56 @@ function setObscured(on) {
   els.obscureCover.hidden = !on;
 }
 
+/** Fullscreen went off during the quiz: count it once and cover the quiz. */
+function fullscreenLost() {
+  if (!state.fsEnforced || !state.started || state.submitted || state.fsLocked) return;
+  state.fullscreenExitCount++;
+  recordEvent("fullscreen_exit");
+  setFsLock(true);
+  saveRemote();
+}
+
+/**
+ * Shows or removes the fullscreen guard. The quiz underneath is hidden (not
+ * only covered), made inert and cannot scroll; answers, the current question
+ * and the timer are left exactly as they are.
+ */
+function setFsLock(on) {
+  on = !!on && state.fsEnforced && !state.submitted;
+  state.fsLocked = on;
+  document.body.classList.toggle("fs-locked", on);
+  els.fsGuard.hidden = !on;
+  const main = document.querySelector("main");
+  if (main) main.inert = on;
+  if (on) {
+    els.leaveModal.hidden = true;
+    els.fsGuardError.hidden = true;
+    paintGuardTime();
+    els.fsGuardBtn.focus({ preventScroll: true });
+  } else if (document.hasFocus()) {
+    setObscured(false); // back in fullscreen with the window active
+  }
+}
+
+/** Timed quizzes: the guard shows the time left (the timer is not paused). */
+function paintGuardTime() {
+  const timed = !!state.deadlineMs;
+  els.fsGuardTime.hidden = !timed;
+  if (timed) els.fsGuardClock.textContent = formatClock(remainingMs());
+}
+
+async function returnToFullscreen() {
+  els.fsGuardError.hidden = true;
+  const ok = await requestFullscreen();
+  if (!ok) {
+    showNotice(els.fsGuardError, "Fullscreen was blocked by the browser. Press the button again and allow it.", "error");
+    return;
+  }
+  // The fullscreenchange event removes the guard; this covers browsers that
+  // switch without firing it.
+  setTimeout(() => { if (isFullscreen()) setFsLock(false); }, 300);
+}
+
 /** Faint name + roll number behind the question: a shared photo shows who took it. */
 function setWatermark() {
   const s = state.student || {};
@@ -420,6 +478,16 @@ function setWatermark() {
 
 async function begin() {
   if (state.timeUp || state.submitted) return;
+  // Fullscreen first, while the click still counts as the student's own
+  // action (browsers allow fullscreen only then). No question is shown, and a
+  // timed quiz's timer is not started, until fullscreen is on.
+  if (fullscreenSupported()) {
+    if (!isFullscreen() && !(await requestFullscreen())) {
+      showNotice(els.notice, "This quiz must be taken in fullscreen mode. Your browser did not allow fullscreen. Press the button again and allow it.", "error");
+      return;
+    }
+    state.fsEnforced = true;
+  }
   // Timed quiz: start the timer on the server first. The countdown begins
   // here, at the real start, never on the intro page.
   if (state.timeLimitMin && !state.deadlineMs) {
@@ -450,7 +518,7 @@ async function begin() {
     state.beganAt = state.deadlineMs ? state.deadlineMs - state.timeLimitMin * 60000 : serverNow();
     persistLocal();
   }
-  if (fullscreenSupported()) await requestFullscreen();
+  hideNotice(els.notice);
   state.started = true;
   document.body.classList.add("quiz-active");
   stopAntiCheat = startAntiCheat({
@@ -462,18 +530,19 @@ async function begin() {
     },
     onObscure: (on) => setObscured(on),
     onReturn: () => {
+      if (state.fsLocked) return; // the fullscreen guard is the way back
       els.leaveText.textContent = `You left the quiz page. This has been recorded (${state.focusLossCount} time${state.focusLossCount === 1 ? "" : "s"}) and your teacher can see it.`;
       els.leaveModal.hidden = false;
     },
-    onFullscreenExit: () => {
-      state.fullscreenExitCount++;
-      recordEvent("fullscreen_exit");
-      els.fullscreenBanner.hidden = false;
-    },
-    onFullscreenEnter: () => { els.fullscreenBanner.hidden = true; },
+    onFullscreenExit: () => fullscreenLost(),
+    onFullscreenEnter: () => setFsLock(false),
     onEvent: (type) => recordEvent(type)
   });
   saveTimer = setInterval(() => saveRemote(), SAVE_INTERVAL_MS);
+  // Back-up check: some browsers drop fullscreen without an event (e.g. after
+  // a tab switch or a permission prompt). Checked locally, no network cost.
+  clearInterval(fsWatchTimer);
+  if (state.fsEnforced) fsWatchTimer = setInterval(() => { if (!isFullscreen()) fullscreenLost(); }, 1000);
   if (state.deadlineMs) startCountdown();
   if (state.minTimeMin || state.minQuestionSec) { clearInterval(gateTimer); gateTimer = setInterval(paintGate, 500); }
   setWatermark();
@@ -779,7 +848,6 @@ function finishSubmitted(attempt) {
   if (state.quiz?.id) storage.remove(quizCacheKey(state.quiz.id));
   els.submitModal.hidden = true;
   els.leaveModal.hidden = true;
-  els.fullscreenBanner.hidden = true;
   const when = formatDateTime(attempt.submittedAt);
   const name = state.student?.name || attempt.studentName || "";
   els.doneText.textContent = timedOut
@@ -813,6 +881,7 @@ function tick() {
   const left = remainingMs();
   const total = state.timeLimitMin * 60000;
   els.quizTimerText.textContent = formatClock(left);
+  if (state.fsLocked) els.fsGuardClock.textContent = formatClock(left);
   // Warn at 5 minutes (or at 20% of a short quiz), danger in the last minute.
   const warnAt = Math.min(300000, Math.max(60000, total * 0.2));
   els.quizTimer.classList.toggle("is-low", left <= warnAt && left > 60000);
@@ -899,9 +968,9 @@ els.submitCancel.addEventListener("click", () => { els.submitModal.hidden = true
 els.submitConfirm.addEventListener("click", doSubmit);
 els.leaveOk.addEventListener("click", () => {
   els.leaveModal.hidden = true;
-  if (fullscreenSupported() && !isFullscreen()) requestFullscreen();
+  if (state.fsEnforced && !isFullscreen()) returnToFullscreen();
 });
-els.fullscreenBtn.addEventListener("click", () => requestFullscreen());
+els.fsGuardBtn.addEventListener("click", returnToFullscreen);
 els.errorRetry.addEventListener("click", init);
 els.timeUpRetry.addEventListener("click", () => { autoRetryDelay = 5000; autoSubmit(); });
 [els.navigatorGrid, els.reviewGrid].forEach((grid) => grid.addEventListener("click", (e) => {
