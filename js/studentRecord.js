@@ -13,7 +13,7 @@
 
 import { fetchStudentRecords, fetchRecordsByIds, queryAllAttempts, archiveRecords, deleteRecords, attemptIdParts, setReviewStatus, submitForStudents, allowRetake } from "./records.js";
 import { db, doc, getDocFromServer } from "./firebase.js";
-import { gradeAttempts, gradeAttempt, loadAnswerKey, clearKeyCache } from "./grading.js";
+import { attemptKey, gradeAttempts, gradeAttempt, loadAnswerKey, clearKeyCache } from "./grading.js";
 import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterResize } from "./pager.js";
 import { toRow } from "./recordsView.js";
 import { performance, studentKey as rowKey } from "./analytics.js";
@@ -962,7 +962,7 @@ export class StudentRecordView {
     let g = r.grading === "graded" && r.result?.details?.length ? r.result : null;
     let live = false;
     if (!g) {
-      const key = await loadAnswerKey(r.quizId).catch(() => null);
+      const key = await loadAnswerKey(r.quizId).then(k=>attemptKey(r.attempt,k)).catch(() => null);
       if (key) { g = gradeAttempt(r.attempt, key, r.result?.overrides || {}, teacher.settings.passPercent); live = true; }
       else if (r.result?.details?.length) g = r.result;
     }

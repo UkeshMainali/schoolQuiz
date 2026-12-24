@@ -1,14 +1,7 @@
-// Examination results (exam-results.html), v4.0.
-//
-// The student picks the examination and types grade, section, roll number,
-// the exam's RESULT access code and their own personal code (from their
-// Check My Results slip). The page checks the result code (one read of
-// resultGates/{hash}), then reads ONE document whose id is a hash of all of
-// it (examResults/{hash}). The rules refuse listing and refuse results that
-// are not published, so a classmate who knows the result code still cannot
-// open someone else's result without that student's personal code.
-// Codes stay in the page's memory only.
+// Exam results use the studentAccess callable. Credentials stay in memory.
 
+import { applyVerifiedProfile, restorePersonalInput } from "./verifiedProfile.js";
+import { loadPortalSettings } from "./portalCore.js";
 import { ensureStudentAuth } from "./auth.js";
 import { loadResultList, lookupExamResult, cleanExamCode } from "./examCore.js";
 import {
@@ -49,6 +42,7 @@ function updateSections(selected = "") {
 async function updateExams(selected = $("rExam").value) {
   const g = $("rGrade").value, s = $("rSection").value;
   const sel = $("rExam");
+  $("examEmpty").hidden=true;
   if (!g || !s) { fillSelect(sel, [], g ? "Choose section first" : "Choose grade first"); sel.disabled = true; return; }
   sel.disabled = true;
   fillSelect(sel, [], "Loading…");
@@ -65,6 +59,7 @@ async function updateExams(selected = $("rExam").value) {
     .sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
   fillSelect(sel, exams.map((e) => ({ value: e.id, label: e.subject ? `${e.title} · ${e.subject}` : e.title })), exams.length ? "Choose examination" : "No examination results yet");
   sel.disabled = !exams.length;
+  $("examEmpty").hidden=!!exams.length;
   if (exams.some((e) => e.id === selected)) sel.value = selected;
   else if (exams.length === 1) sel.value = exams[0].id;
 }
@@ -79,8 +74,8 @@ async function onSubmit(e) {
     rSection: s ? "" : "Choose your section.",
     rExam: quizId ? "" : "Choose the examination.",
     rRoll: rollErr || "",
-    rCode: cleanExamCode($("rCode").value) ? "" : "Enter the result access code.",
-    rPersonal: cleanExamCode($("rPersonal").value).length === 8 ? "" : "Enter your 8-character personal code."
+    rCode: !$("rCode").required || cleanExamCode($("rCode").value) ? "" : "Enter the result access code.",
+    rPersonal: !$("rPersonal").required || cleanExamCode($("rPersonal").value).length === 8 ? "" : "Enter your 8-character personal code."
   };
   Object.entries(errors).forEach(([id, m]) => setError(id, m));
   const bad = Object.keys(errors).find((id) => errors[id]);
@@ -99,6 +94,7 @@ async function onSubmit(e) {
       renderResult(res.result, exam);
       return;
     }
+    if (res.state === "none") restorePersonalInput("rPersonal");
     if (res.state === "badCode" || res.state === "none") {
       failures++;
       // Each wrong try makes the next one wait longer.
@@ -148,6 +144,7 @@ function renderResult(r, exam) {
           ${r.passPercent ? `<div><span class="muted small">Pass mark</span><b>${escapeHtml(r.passPercent)}%</b></div>` : ""}
           <div><span class="muted small">Total marks</span><b>${escapeHtml(pluralize(r.total, "mark"))}</b></div>
         </div>
+        ${r.rawMarks==null?"":`<div class="mark-breakdown"><span>Raw marks <b>${escapeHtml(r.rawMarks)}</b></span><span>Grace <b>+${escapeHtml(r.graceMarks??0)}</b></span><span>Penalty <b>−${escapeHtml(r.penaltyMarks??0)}</b></span></div>`}
       </div>` : ""}
       <dl class="exam-facts">${facts.map(([k, v]) => `<div${k === "Submitted" ? ' class="is-wide"' : ""}><dt>${k}</dt><dd>${escapeHtml(v ?? "—")}</dd></div>`).join("")}</dl>
       <div class="form-actions">
@@ -172,10 +169,11 @@ async function start() {
   try {
     await ensureStudentAuth();
     settings = await loadSettings();
+    if ((await loadPortalSettings()).resultOptional) { $("rCode").required=false; $("rCode").closest(".field").hidden=true; }
     $("loading").hidden = true;
     fillSelect($("rGrade"), settings.grades.map((g) => ({ value: g, label: `Grade ${g}` })), "Choose grade");
     const p = storage.get(PROFILE_KEY); // grade/section/roll remembered on this device (never a code)
-    if (p && settings.grades.includes(p.grade)) { $("rGrade").value = p.grade; $("rRoll").value = p.roll || ""; updateSections(p.section); }
+    if (p && settings.grades.includes(p.grade)) { $("rGrade").value = p.grade; $("rRoll").value = p.roll || ""; updateSections(p.section); await applyVerifiedProfile(p,"r","rPersonal"); }
     else updateSections();
     $("formView").hidden = false;
   } catch (err) {

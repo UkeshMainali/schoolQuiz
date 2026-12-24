@@ -1,10 +1,24 @@
-# Netlify settings. The site is plain static files: there is no build step.
 [build]
-  publish = "."
-  command = ""
+  publish = "dist"
+  command = "npm ci --prefix functions --omit=dev && node tests/build-site.cjs"
 
-# Never serve question banks or project config files, even if they are
-# committed by mistake. "!" forces the 404 even though the files exist.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Defense in depth for non-public paths.
+[[redirects]]
+  from = "/tests/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/functions/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
 [[redirects]]
   from = "/data/*"
   to = "/404.html"
@@ -68,3 +82,57 @@
   for = "/student*"
   [headers.values]
     X-Robots-Tag = "noindex"
+
+[[redirects]]
+  from = "/firebase.json"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firestore.indexes.json"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/UPGRADE.md"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/netlify.toml"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firebase-debug.log"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firestore-debug.log"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/staging-debug.log"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/login-debug.log"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.firebaserc"
+  to = "/404.html"
+  status = 404
+  force = true

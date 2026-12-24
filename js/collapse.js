@@ -9,6 +9,7 @@
 //
 // Collapsed sections are remembered per staff account with the table layout.
 
+import {reveal} from './disclosure.js';
 import { isSectionCollapsed, setSectionCollapsed, onPrefsChange } from "./colResize.js";
 
 const headOf = (card) => card.querySelector(":scope > .card-head") || card.querySelector(":scope > h2, :scope > h3");
@@ -21,8 +22,9 @@ function keyOf(card) {
   return group && head ? `${group.dataset.collapseGroup}:${titleOf(head).toLowerCase()}` : "";
 }
 
-function setState(card, collapsed) {
-  card.classList.toggle("is-collapsed", collapsed);
+function setState(card, collapsed, animate=false) {
+  const apply=open=>card.classList.toggle("is-collapsed",!open);
+  if(animate)reveal(card,!collapsed,apply);else apply(!collapsed);
   const btn = card._collapseBtn;
   if (btn) { btn.setAttribute("aria-expanded", String(!collapsed)); btn.title = collapsed ? "Expand" : "Collapse"; }
 }
@@ -41,7 +43,7 @@ function enhance(card) {
   btn.className = "collapse-btn";
   btn.dataset.icon = "none";
   btn.setAttribute("aria-label", `${titleOf(head)}: show or hide`);
-  btn.innerHTML = '<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>';
+  btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   // The chevron goes right after the heading text.
   const h = head.matches("h2, h3") ? head : head.querySelector("h2, h3");
   (h || head).appendChild(btn);
@@ -49,8 +51,8 @@ function enhance(card) {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const now = !card.classList.contains("is-collapsed");
-    setState(card, now);
+    const now = btn.getAttribute('aria-expanded')==='true';
+    setState(card, now,true);
     setSectionCollapsed(key, now);
   });
   setState(card, isSectionCollapsed(key));

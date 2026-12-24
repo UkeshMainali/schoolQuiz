@@ -5,7 +5,7 @@
 // both permissions on every read and write.
 
 import { db, doc, getDocs, collection, query, where, writeBatch } from "./firebase.js";
-import { loadAnswerKey, buildResultDoc, needsGrading } from "./grading.js";
+import { attemptKey, loadAnswerKey, buildResultDoc, needsGrading } from "./grading.js";
 import { quizAccess } from "./permissions.js";
 import { nameFor } from "./students.js";
 import { teacher, appNotice } from "./teacherState.js";
@@ -14,7 +14,7 @@ import { audienceFor } from "./sharing.js";
 import { escapeHtml, friendlyError, pluralize, formatDateTime, toDate } from "./utilities.js";
 import { NO_PERMISSION as NO_PERMISSION_TEXT } from "./roles.js";
 
-const PER_BATCH = 10;
+const PER_BATCH = 2;
 
 export async function openQuizResults(quiz) {
   const access = quizAccess(quiz);
@@ -74,7 +74,7 @@ export async function openQuizResults(quiz) {
       const pass = Number(teacher.settings?.passPercent) || 40;
       for (let i = 0; i < todo.length; i += PER_BATCH) {
         const batch = writeBatch(db);
-        todo.slice(i, i + PER_BATCH).forEach((a) => batch.set(doc(db, "results", a.id), buildResultDoc(a, key, results.get(a.id)?.overrides || {}, pass)));
+        for (const a of todo.slice(i,i+PER_BATCH)) batch.set(doc(db,"results",a.id),buildResultDoc(a,await attemptKey(a,key),results.get(a.id)?.overrides || {},pass));
         await batch.commit();
       }
       logActivity("results_graded", `Graded ${todo.length} attempts of the shared quiz "${quiz.title}"`, quiz.id, { visibleTo: audienceFor(quiz), resourceType: "quiz", resourceId: quiz.id, resourceName: quiz.title });

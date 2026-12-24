@@ -377,6 +377,7 @@ function openTab(name, { skipShow = false } = {}) {
   if (!PAGES[name] || !document.querySelector(`.tab[data-tab="${name}"]`)) name = "overview";
   document.querySelectorAll(".tab").forEach((t) => {
     const on = t.dataset.tab === name;
+    if (on && t.closest(".nav-more")) t.closest(".nav-more").open = true;
     t.classList.toggle("active", on);
     t.setAttribute("aria-selected", on ? "true" : "false");
   });

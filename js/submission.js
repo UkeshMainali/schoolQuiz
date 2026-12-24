@@ -1,42 +1,21 @@
+import { studentQuizzes } from "./firebase.js";
 // Student-side Firestore operations for quiz attempts.
 // A student writes only to attempts/{attemptId}; rules lock it after submit.
 
 import {
-  db, auth, doc, getDoc, getDocFromServer, getDocs, setDoc, updateDoc, collection, query, where,
+  db, doc, getDoc, getDocFromServer, updateDoc,
   serverTimestamp
 } from "./firebase.js";
-import { withTimeout, quizDuration, toDate, quizOpenFor } from "./utilities.js";
+import { withTimeout, toDate } from "./utilities.js";
 
-/**
- * Open quizzes for one grade (plus older quizzes that have no grade).
- * Reads only the small list documents, not the questions. The grade is
- * filtered here rather than in the query so that quizzes created before
- * grades existed (no "grade" field at all) are still found. Starting a quiz
- * of another grade is refused by the security rules.
- */
-export async function loadActiveQuizzes(grade, section) {
-  const snap = await getDocs(query(collection(db, "quizzes"), where("active", "==", true)));
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((q) => !q.archived && (!q.grade || String(q.grade) === String(grade)))
-    // Only quizzes opened for the student's own section (each teacher opens their own sections).
-    .filter((q) => quizOpenFor(q, grade, section));
-}
-
-/**
- * One quiz with its questions. New quizzes keep questions in
- * quizContent/{id}; older ones have them inside quizzes/{id}.
- * Returns null if the quiz does not exist or is not open.
- */
-export async function loadQuiz(quizId) {
-  const snap = await getDoc(doc(db, "quizzes", quizId));
-  if (!snap.exists()) return null;
-  const quiz = { id: snap.id, ...snap.data() };
-  if (!Array.isArray(quiz.questions)) {
-    const content = await getDoc(doc(db, "quizContent", quizId));
-    quiz.questions = content.exists() ? content.data().questions || [] : [];
+// The backend returns only eligible, answer-free data, including older inline banks.
+export function loadActiveQuizzes() { return studentQuizzes({}); }
+export async function loadQuiz(id) {
+  try { return await studentQuizzes({id}); }
+  catch (err) {
+    if (err.code === "functions/permission-denied") return null;
+    throw err;
   }
-  return quiz;
 }
 
 /**
@@ -56,35 +35,8 @@ export async function checkAttempt(attemptId) {
   }
 }
 
-export async function createAttempt(attemptId, { quiz, student, order, optionOrder }) {
-  const data = {
-    uid: auth.currentUser.uid,
-    quizId: quiz.id,
-    quizTitle: quiz.title,
-    studentName: student.name,
-    nameLower: student.name.toLowerCase(),
-    ...(student.studentId ? { studentId: student.studentId } : {}),
-    rollNo: student.roll,
-    grade: student.grade,
-    section: student.section,
-    status: "in_progress",
-    questionCount: quiz.questionCount,
-    order,
-    optionOrder,
-    answers: {},
-    answeredCount: 0,
-    currentIndex: 0,
-    focusLossCount: 0,
-    fullscreenExitCount: 0,
-    events: [],
-    startedAt: serverTimestamp(),
-    lastSavedAt: serverTimestamp(),
-    submittedAt: null,
-    // Timed quizzes: the limit is fixed now; the timer starts when the student presses Begin.
-    ...(quizDuration(quiz) ? { timeLimitMin: quizDuration(quiz), timerStartedAt: null } : {})
-  };
-  await withTimeout(setDoc(doc(db, "attempts", attemptId), data), 15000);
-  return { id: attemptId, ...data };
+export function createAttempt(attemptId, {quiz,order,optionOrder}) {
+  return studentQuizzes({id:quiz.id,start:true,attemptId,order,optionOrder});
 }
 
 function progressFields(state) {

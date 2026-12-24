@@ -19,7 +19,7 @@ import { db, auth, doc, getDoc, getDocs, writeBatch, collection, query, where, s
 import {
   EXAM, isExam, newExamCode, cleanExamCode, codeProblem, examGateId, resultGateId, examResultId, examFromMs, examUntilMs
 } from "./examCore.js";
-import { loadAnswerKey, buildResultDoc, needsGrading } from "./grading.js";
+import { attemptKey, loadAnswerKey, buildResultDoc, needsGrading } from "./grading.js";
 import { queryAllAttempts } from "./records.js";
 import { loadKeys } from "./portalCore.js";
 import { quizAccess, openState } from "./permissions.js";
@@ -148,11 +148,12 @@ async function syncResults(quiz, cfg, onProgress = () => {}) {
 
   // Grade what is not graded yet (or was graded with an older answer key).
   const todo = key ? attempts.filter((x) => x.reviewStatus !== "declined" && needsGrading(x, results.get(x.id), key)) : [];
-  for (let i = 0; i < todo.length; i += batchSize()) {
-    onProgress(`Grading ${Math.min(i + batchSize(), todo.length)} of ${todo.length}…`);
-    const chunk = todo.slice(i, i + batchSize());
+  for (let i = 0; i < todo.length; i += 2) {
+    onProgress(`Grading ${Math.min(i + 2, todo.length)} of ${todo.length}…`);
+    const chunk = todo.slice(i, i + 2);
     const b = writeBatch(db);
-    const built = chunk.map((x) => [x, buildResultDoc(x, key, results.get(x.id)?.overrides || {}, pass)]);
+    const built = [];
+    for (const x of chunk) built.push([x,buildResultDoc(x,await attemptKey(x,key),results.get(x.id)?.overrides || {},pass)]);
     built.forEach(([x, data]) => b.set(doc(db, "results", x.id), data));
     try {
       await b.commit();
@@ -178,6 +179,7 @@ async function syncResults(quiz, cfg, onProgress = () => {}) {
       quizId: quiz.id, version: cfg.resultVersion || 1, title: String(quiz.title || x.quizTitle || "").slice(0, 120),
       studentName: pk.name || x.studentName || "", grade: String(x.grade), section: String(x.section), rollNo: String(x.rollNo),
       status,
+      ...(graded && r.rawMarks!=null ? {rawMarks:r.rawMarks,graceMarks:r.graceMarks,penaltyMarks:r.penaltyMarks} : {}),
       obtained: graded ? Number(r.obtainedMarks) || 0 : null,
       total: graded ? Number(r.totalMarks) || 0 : Number(quiz.totalMarks) || null,
       percentage: graded ? Number(r.percentage) || 0 : null,
@@ -225,7 +227,7 @@ const toInput = (msv) => {
 /** Opens Exam settings for one examination. onChanged(quiz) after quiz fields change. */
 export async function openExamSettings(quiz, { onChanged = () => {} } = {}) {
   const a = quizAccess(quiz);
-  const canExam = isAdmin() || a.edit;
+  const canExam = isAdmin() || a.keys;
   const canResult = isAdmin() || a.manageResults;
   if (!canExam && !canResult && !a.view) { appNotice(NO_PERMISSION, "error"); return; }
 
@@ -275,7 +277,7 @@ export async function openExamSettings(quiz, { onChanged = () => {} } = {}) {
       <p class="es-sub"><b>${escapeHtml(quiz.title)}</b><span>${eligible}</span><span class="badge ${os.open.length && !quiz.archived ? "badge-success" : ""}">${openText}</span></p>
       <div class="es-grid">
         <section class="es-part es-exam">
-          <h3><i class="fa-solid fa-key" aria-hidden="true"></i>Examination access code</h3>
+          <h3><i class="fa-solid fa-key" aria-hidden="true"></i>${quiz.assessmentType==="test"?"Test key":"Examination access code"}</h3>
           ${codeBox("exam", cfg.examCode, canExam)}
           <div class="es-row"><span>Code active</span>${cfg.examCode ? sw("examOn", examOn, canExam, "Examination code active") : '<span class="muted small">—</span>'}</div>
           <div class="es-window">
@@ -284,7 +286,7 @@ export async function openExamSettings(quiz, { onChanged = () => {} } = {}) {
           </div>
           ${canExam ? '<div class="es-row es-row-end"><button type="button" class="btn btn-small" data-es-act="window" data-icon="calendar-check">Save times</button></div>' : ""}
         </section>
-        <section class="es-part es-result">
+        <section class="es-part es-result" ${quiz.assessmentType==="test"?"hidden":""}>
           <h3><i class="fa-solid fa-award" aria-hidden="true"></i>Result access code</h3>
           ${codeBox("result", cfg.resultCode, canResult)}
           <div class="es-row"><span>Result access</span>${cfg.resultCode ? sw("resultOn", resOn, canResult, "Result access on") : '<span class="muted small">—</span>'}</div>
@@ -425,16 +427,15 @@ export async function openExamSettings(quiz, { onChanged = () => {} } = {}) {
   render();
 }
 
-/** Removes an examination's codes and published results (after the quiz itself was deleted or made a normal quiz). */
-export async function clearExamData(quiz, { keepConfig = false } = {}) {
-  let cfg = {};
-  try { cfg = await loadExamConfig(quiz.id); } catch { return; }
+/** Queue exam cleanup with the quiz deletion so both succeed or fail together. */
+export async function clearExamData(quiz, { keepConfig = false, batch = null } = {}) {
+  const cfg = await loadExamConfig(quiz.id);
   if (!cfg.examCode && !cfg.resultCode) return;
-  const b = writeBatch(db);
+  const b = batch || writeBatch(db);
   if (cfg.examGate && cfg.examEnabled !== false) b.delete(doc(db, "examGates", cfg.examGate));
   if (cfg.resultGate && cfg.resultEnabled !== false) b.delete(doc(db, "resultGates", cfg.resultGate));
   b.delete(doc(db, "examResultList", quiz.id));
   if (keepConfig) b.set(cfgRef(quiz.id), { examEnabled: false, resultEnabled: false, ...stampCfg() }, { merge: true });
   else b.delete(cfgRef(quiz.id));
-  await b.commit();
+  if (!batch) await b.commit();
 }

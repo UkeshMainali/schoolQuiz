@@ -1,14 +1,9 @@
-// Check My Results (my-results.html): a student's own performance summary.
-//
-// The student types grade, section, roll number and the access code from
-// their slip. The page turns these into one document id and reads ONLY that
-// document (studentPortal/{id}); see portalCore.js. It never reads attempts,
-// results, answer keys or other students, and the rules would refuse it.
-// The access code is kept in memory only (never in localStorage).
+// The studentAccess callable verifies the personal code and returns only the permitted summary.
 
-import { db, doc, getDoc } from "./firebase.js";
+import { applyVerifiedProfile, restorePersonalInput } from "./verifiedProfile.js";
+import { studentAccess } from "./firebase.js";
 import { ensureStudentAuth } from "./auth.js";
-import { loadPortalSettings, portalDocId, cleanCode } from "./portalCore.js";
+import { loadPortalSettings, cleanCode } from "./portalCore.js";
 import {
   loadSettings, sectionsFor, validateRoll, rollLimit, escapeHtml, friendlyError, showNotice, storage, PROFILE_KEY, formatDateTime
 } from "./utilities.js";
@@ -62,7 +57,7 @@ async function start() {
     if (!portal.enabled) { $("offView").hidden = false; return; }
     fillSelect($("pGrade"), settings.grades.map((g) => ({ value: g, label: `Grade ${g}` })), "Choose grade");
     const p = storage.get(PROFILE_KEY); // grade/section/roll remembered by the quiz page (never the code)
-    if (p && settings.grades.includes(p.grade)) { $("pGrade").value = p.grade; updateSections(p.section); $("pRoll").value = p.roll || ""; }
+    if (p && settings.grades.includes(p.grade)) { $("pGrade").value = p.grade; updateSections(p.section); $("pRoll").value = p.roll || ""; await applyVerifiedProfile(p,"p","pCode"); }
     else updateSections();
     $("formView").hidden = false;
   } catch (err) {
@@ -91,8 +86,8 @@ $("lookupForm").addEventListener("submit", async (e) => {
   setError("pGrade", grade ? "" : "Choose your grade.");
   setError("pSection", section ? "" : "Choose your section.");
   setError("pRoll", grade && section ? error : ($("pRoll").value.trim() ? "" : "Enter your roll number."));
-  setError("pCode", code.length === 8 ? "" : code ? "The access code has 8 letters and numbers." : "Enter the access code from your slip.");
-  if (!grade || !section || error || code.length !== 8) return;
+  setError("pCode", !$("pCode").required || code.length === 8 ? "" : code ? "The access code has 8 letters and numbers." : "Enter the access code from your slip.");
+  if (!grade || !section || error || ($("pCode").required && code.length !== 8)) return;
   const btn = $("lookupBtn");
   btn.disabled = true;
   btn.textContent = "Checking…";
@@ -100,10 +95,9 @@ $("lookupForm").addEventListener("submit", async (e) => {
   try {
     // A short wait after wrong attempts makes guessing slower.
     if (failures) await new Promise((r) => setTimeout(r, Math.min(8000, 1000 * 2 ** (failures - 1))));
-    const id = await portalDocId(grade, section, roll, code);
-    let snap = null;
-    try { snap = await getDoc(doc(db, "studentPortal", id)); } catch (err) { if (err?.code !== "permission-denied") throw err; }
-    if (!snap || !snap.exists()) {
+    const response = await studentAccess({action:"summary",grade,section,roll,personalCode:code});
+    if (response.state !== "ok") {
+      restorePersonalInput("pCode");
       failures++;
       // Disabled meanwhile?
       const portal = await loadPortalSettings().catch(() => null);
@@ -114,7 +108,7 @@ $("lookupForm").addEventListener("submit", async (e) => {
     }
     failures = 0;
     $("pCode").value = "";
-    render(snap.data());
+    render(response.summary);
   } catch (err) {
     console.error(err);
     $("lookupError").textContent = `Something went wrong. ${friendlyError(err)}`;
@@ -158,7 +152,7 @@ function render(d) {
         ${pct !== null ? `<div class="assess-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.min(100, pct))}%"></span></div>` : ""}
       </div>
       <div class="assess-side">
-        ${has(i.obtained) ? `<div class="assess-score">${escapeHtml(i.obtained)}<span>/${escapeHtml(i.maxMarks)}</span></div><div class="assess-pct">${escapeHtml(pct)}%</div>` : ""}
+        ${has(i.obtained) ? `${i.rawMarks==null?"":`<div class="small">Raw ${escapeHtml(i.rawMarks)} · Grace +${escapeHtml(i.graceMarks)} · Penalty −${escapeHtml(i.penaltyMarks)}</div>`}<div class="assess-score">${escapeHtml(i.obtained)}<span>/${escapeHtml(i.maxMarks)}</span></div><div class="assess-pct">${escapeHtml(pct)}%</div>` : ""}
         ${label ? `<span class="pill ${cls}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i>${escapeHtml(label)}</span>` : ""}
       </div></li>`;
   }).join("")}</ul>` : '<div class="portal-empty"><i class="fa-regular fa-folder-open" aria-hidden="true"></i><p>No results to show yet. When your teacher releases results, they appear here.</p></div>';

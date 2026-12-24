@@ -222,14 +222,16 @@ export class CollabView {
     const box = this.el.querySelector('[data-c="view"]');
     try {
       let snap;
+      this.partialActivity=false;
       if (isAdmin()) snap = await getDocs(query(collection(db, "activity"), orderBy("at", "desc"), limit(300)));
       else {
         try {
           snap = await getDocs(query(collection(db, "activity"), where("visibleTo", "array-contains", session.teacherId), orderBy("at", "desc"), limit(200)));
         } catch (err) {
-          // Without the optional index: read them unordered and sort here.
+          if(err.code!=="failed-precondition"||! /index/i.test(err.message))throw err;
           console.warn("Activity index missing, reading without order", err);
           snap = await getDocs(query(collection(db, "activity"), where("visibleTo", "array-contains", session.teacherId), limit(500)));
+          this.partialActivity=snap.size===500;
         }
       }
       this.activity = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.at)?.getTime() || 0) - (toDate(a.at)?.getTime() || 0));
@@ -252,6 +254,7 @@ export class CollabView {
     const icon = (a) => ({ tab: "folder", quiz: "file-lines" }[a.resourceType] || (RES.test(a.action) ? "file-lines" : "circle-dot"));
     return `<div class="card table-card"><div class="card-head"><div><h2>Activity</h2></div>
       <button type="button" class="btn btn-small" data-cact="refresh">Refresh</button></div>
+      ${this.partialActivity ? "<p>Activity may be incomplete until the activity index is ready. Recent entries may be missing.</p>" : ""}
       ${list.length ? `<ul class="activity-list">${list.slice(0, 300).map((a) => `<li>
         <span class="act-icon" aria-hidden="true"><i class="fa-solid fa-${icon(a)}"></i></span>
         <div><div>${escapeHtml(a.text)}</div><div class="small muted">${escapeHtml(a.actorName || "Someone")} · ${a.role === "admin" ? "Admin" : "Teacher"} · ${escapeHtml(formatDateTime(a.at))}</div></div></li>`).join("")}</ul>`

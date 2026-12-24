@@ -136,6 +136,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /permissionTemplates/{id} {
+      allow get: if isStaff() && (id == 'school' || id == 'user-' + myId());
+      allow create, update: if (id == 'school' && isAdmin()) ||
+        (isTeacher() && id == 'user-' + myId()
+          && get(docPath('permissionTemplates','school')).data.managers.hasAny([myId()])
+          && request.resource.data.keys().hasOnly(['items','updatedAt','updatedBy'])
+          && request.resource.data.items is map && request.resource.data.items.size() <= 100
+          && request.resource.data.updatedBy == myId() && request.resource.data.updatedAt == request.time);
+    }
+
     match /teacherSettings/{teacherId} {
       allow read: if isAdmin() || (isTeacher() && myId() == teacherId);
       allow write: if isStaff() && myId() == teacherId;
@@ -153,8 +163,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------- quizzes
-    // Quiz list documents hold no questions or answers. Staff may read them
-    // all (titles are needed for results); students only see open quizzes.
+    // Staff queries are scoped to ownership and explicit quiz or tab shares.
     // A teacher creates quizzes only for grades and sections the Admin
     // assigned to them, in no tab, their own tab, or a tab shared with
     // "create". Every other change is checked against shares (see sharing).
@@ -170,7 +179,7 @@ service cloud.firestore {
         && (secs.size() == 0 || myClasses().get(g, []).hasAny(secs)));
     }
     function canSeeQuiz(q) {
-      return isAdmin() || (isTeacher() && (q.get('ownerId', '') == myId() || quizForMyClasses(q) || permOk(sharePermsOf(q, myId()), 'view')));
+      return isAdmin() || (isTeacher() && (q.get('ownerId', '') == myId() || permOk(sharePermsOf(q, myId()), 'view')));
     }
     function canSeeQuizId(id) {
       return isAdmin() || (isTeacher() && exists(docPath('quizzes', id)) && canSeeQuiz(get(docPath('quizzes', id)).data));
@@ -188,8 +197,8 @@ service cloud.firestore {
     // A direct share on the quiz wins over the share of its tab.
     function pickShare(direct, tab, tid) { return direct != null ? direct : (tab == null ? null : shareIn(tab, tid)); }
     function sharePermsOf(q, tid) { return pickShare(shareIn(q, tid), tabOrNull(q.get('categoryId', '')), tid); }
-    // The teacher's own quiz in their own tab (or in no tab): full control.
-    function fullIn(q, tab, tid) { return q.get('ownerId', '') == tid && (tab == null || tab.get('ownerId', '') == tid); }
+    // The teacher's own quiz in any tab: full control.
+    function fullIn(q, tab, tid) { return q.get('ownerId', '') == tid; }
     function quizCanIn(q, tab, tid, ownP, allP) {
       return fullIn(q, tab, tid) || permOk(pickShare(shareIn(q, tid), tab, tid), q.get('ownerId', '') == tid ? ownP : allP);
     }
@@ -218,6 +227,15 @@ service cloud.firestore {
         && (a.get('editAll', false) != true || b.get('editAll', false) == true)
         && (a.get('deleteOwn', false) != true || b.get('deleteOwn', false) == true)
         && (a.get('deleteAll', false) != true || b.get('deleteAll', false) == true)
+        && (a.get('selection', false) != true || b.get('selection', false) == true)
+        && (a.get('randomization', false) != true || b.get('randomization', false) == true)
+        && (a.get('assessment', false) != true || b.get('assessment', false) == true)
+        && (a.get('keys', false) != true || b.get('keys', false) == true)
+        && (a.get('marks', false) != true || b.get('marks', false) == true)
+        && (a.get('exportJson', false) != true || b.get('exportJson', false) == true)
+        && (a.get('exportExcel', false) != true || b.get('exportExcel', false) == true)
+        && (a.get('exportPdf', false) != true || b.get('exportPdf', false) == true)
+        && (a.get('merge', false) != true || b.get('merge', false) == true)
         && (a.get('questions', false) != true || b.get('questions', false) == true)
         && (a.get('move', false) != true || b.get('move', false) == true)
         && (a.get('publish', false) != true || b.get('publish', false) == true)
@@ -342,13 +360,21 @@ service cloud.firestore {
           && (!ch.hasAny(['categoryId']) || (perms.get('move', false) == true && destOk(own, n.get('categoryId', ''), tid)))
           && (editKeys(ch).size() == 0
               || (perms.get(own ? 'editOwn' : 'editAll', false) == true
+                  && (!ch.hasAny(['selection']) || perms.get('selection',false) == true)
+                  && (!ch.hasAny(['shuffleQuestions','shuffleOptions']) || perms.get('randomization',false) == true)
+                  && (!ch.hasAny(['assessmentType']) || perms.get('assessment',false) == true)
+                  && (!ch.hasAny(['testKey','examFrom','examUntil']) || perms.get('keys',false) == true)
+                  && (!ch.hasAny(['markPolicy']) || perms.get('marks',false) == true)
                   // only the owner changes who takes the quiz
                   && (!ch.hasAny(['grade', 'sections']) || (own && ownClassesOk(q, n)))))
           && (!ch.hasAny(shareKeys()) || teacherShareOk(q, n, perms, false, tid)));
     }
 
     match /quizzes/{quizId} {
-      allow get, list: if isStaff() || (signedIn() && resource.data.active == true);
+      allow get: if (isTeacher() && resource == null) || canSeeQuiz(resource.data);
+      allow list: if isAdmin() || (isTeacher() && (
+        resource.data.get('ownerId','') == myId() || myId() in resource.data.get('sharedWith',[]) ||
+        permOk(shareIn(get(docPath('tabs',resource.data.categoryId)).data, myId()), 'view')));
       allow create: if validDuration(request.resource.data) && validPortalVisibility(request.resource.data)
         && openShapeOk(request.resource.data) && validExamFields(request.resource.data)
         && (isAdmin() || (isTeacher() && teacherQuizCreate(request.resource.data, myId())));
@@ -386,19 +412,41 @@ service cloud.firestore {
       return isTeacher() && exists(p) && !existsAfter(p) && quizCanIn(get(p).data, tabOrNull(get(p).data.get('categoryId', '')), myId(), 'deleteOwn', 'deleteAll');
     }
 
+    function studentSession() { return get(docPath('studentSessions', request.auth.uid)).data; }
+    function currentKey(s) {
+      let k = get(docPath('portalKeys', s.studentId)).data;
+      return !k.get('disabled', false) && k.issuedAt == s.issuedAt
+        && (k.get('expiresAt', null) == null || k.expiresAt > request.time);
+    }
+    function validSession(s) {
+      let policy = exists(docPath('settings', 'portal')) ? portalSettings() : {};
+      let login = policy.get('login', {});
+      return s.expiresAt > request.time && s.version == policy.get('version', 1)
+        && get(docPath('studentIndex', classKey(s))).data.studentId == s.studentId
+        && (!login.get(s.grade + '_' + s.section, login.get(s.grade, login.get('all', false)))
+          || (s.issuedAt != null && currentKey(s)));
+    }
+    function sessionMatches(d) {
+      let s = studentSession();
+      return classKey(s) == classKey(d) && s.studentId == d.get('studentId', '') && validSession(s);
+    }
     match /quizContent/{quizId} {
-      // Examination questions (v4.0): only after the student's access code
-      // was accepted (examPasses), see examPassOk.
-      allow get: if canSeeQuizId(quizId)
-        || (signedIn() && get(docPath('quizzes', quizId)).data.active == true
-            && (!isExam(get(docPath('quizzes', quizId)).data) || examPassOk(quizId)));
+      // Student questions are served through studentQuizzes, including legacy banks.
+      allow get: if canSeeQuizId(quizId);
       allow list: if isAdmin();
       allow create, update: if isAdmin() || contentWriteOk(quizId);
       allow delete: if isAdmin() || contentDeleteOk(quizId);
     }
 
+    function mayReadKey(q,tid) {
+      let grant = sharePermsOf(q,tid);
+      return q.get('ownerId','') == tid || permOk(grant,'questions') || permOk(grant,'manageResults') || permOk(grant,'viewResults');
+    }
+    match /attemptKeys/{version} {
+      allow get: if isAdmin() || (isTeacher() && mayReadKey(get(docPath('quizzes',resource.data.quizId)).data,myId()));
+    }
     match /answerKeys/{quizId} {
-      allow get: if canSeeQuizId(quizId);
+      allow get: if isAdmin() || (isTeacher() && mayReadKey(get(docPath('quizzes',quizId)).data,myId()));
       allow list: if isAdmin();
       allow create, update: if isAdmin() || contentWriteOk(quizId);
       allow delete: if isAdmin() || contentDeleteOk(quizId);
@@ -539,14 +587,14 @@ service cloud.firestore {
       allow get: if isAdmin()
         || (resource != null && teaches(resource.data.grade, resource.data.section))
         || (resource != null && quizPermId(resource.data.quizId, 'viewResults'))
-        || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+        || (signedIn() && (resource == null || (resource.data.uid == request.auth.uid && sessionMatches(resource.data))));
       // Teachers must filter by one of their grades AND sections, or by one
       // quiz shared with them with "View results".
       allow list: if isAdmin() || teaches(resource.data.grade, resource.data.section)
         || quizPermId(resource.data.quizId, 'viewResults');
 
-      allow create: if isAdmin() || teacherRetakeCopy(attemptId)
-        || (signedIn() && validNewAttempt(attemptId));
+      // Student starts are verified atomically by studentQuizzes.
+      allow create: if isAdmin() || teacherRetakeCopy(attemptId);
 
       // The owner may save progress and submit once; then it is locked. Staff
       // may only change the review fields; answers and times never change.
@@ -554,7 +602,7 @@ service cloud.firestore {
       allow update: if (signedIn()
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'in_progress'
-          && validAttemptUpdate())
+          && sessionMatches(resource.data) && validAttemptUpdate())
         || ((isAdmin() || teaches(resource.data.grade, resource.data.section) || quizPermId(resource.data.quizId, 'manageResults'))
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['reviewStatus', 'reviewedAt', 'reviewedBy', 'reviewNote'])
@@ -596,6 +644,35 @@ service cloud.firestore {
         && teaches(get(docPath('attempts', attemptId)).data.grade, get(docPath('attempts', attemptId)).data.section);
     }
 
+    // Spark has no database triggers. Validate the journal against the
+    // actual pre-commit and post-commit result, including legacy records.
+    function scoreOf(d) {
+      return d == null ? null : {
+        'raw': d.get('rawMarks',d.get('obtainedMarks',null)),
+        'grace': d.get('graceMarks',0), 'penalty': d.get('penaltyMarks',0),
+        'final': d.get('obtainedMarks',null), 'total': d.get('totalMarks',null),
+        'incidents': d.get('incidents',0)
+      };
+    }
+    function historyRequired(id, event) {
+      let path = /databases/$(database)/documents/scoreHistory/$(id)/changes/$(event);
+      return event is string && event.matches('^(removed-)?[A-Za-z0-9]{1,32}$')
+        && !exists(path) && existsAfter(path);
+    }
+    function validChange(id,event,h) {
+      let path = docPath('results',id);
+      let prior = exists(path) ? get(path).data : null;
+      let next = existsAfter(path) ? getAfter(path).data : null;
+      return prior != next && h.keys().hasOnly(['actor','at','quizId','previous','current'])
+        && h.actor == request.auth.uid && h.at == request.time
+        && h.quizId == (next == null ? prior : next).get('quizId','')
+        && h.previous == scoreOf(prior) && h.current == scoreOf(next)
+        && event == (next == null ? 'removed-' + prior.get('historyId','legacy') : next.historyId);
+    }
+    match /scoreHistory/{attemptId}/changes/{eventId} {
+      allow read: if isAdmin();
+      allow create: if isStaff() && validChange(attemptId,eventId,request.resource.data);
+    }
     match /results/{attemptId} {
       allow get: if isAdmin() || (isTeacher() && (resource == null
         || teaches(resource.data.get('grade', ''), resource.data.get('section', ''))
@@ -606,7 +683,8 @@ service cloud.firestore {
       // Teachers grade the attempts of their own classes directly (no request
       // to the Admin). The attempt decides the class, so an older result
       // without grade/section can be regraded too.
-      allow create, update: if isAdmin()
+      allow create, update: if request.resource.data.historyId.matches('[A-Za-z0-9]{20}')
+        && historyRequired(attemptId,request.resource.data.historyId) && (isAdmin()
         || (teaches(request.resource.data.grade, request.resource.data.section)
             && existsAfter(docPath('attempts', attemptId))
             && getAfter(docPath('attempts', attemptId)).data.grade == request.resource.data.grade
@@ -616,10 +694,11 @@ service cloud.firestore {
             && existsAfter(docPath('attempts', attemptId))
             && getAfter(docPath('attempts', attemptId)).data.quizId == request.resource.data.quizId
             && getAfter(docPath('attempts', attemptId)).data.grade == request.resource.data.grade
-            && getAfter(docPath('attempts', attemptId)).data.section == request.resource.data.section);
-      allow delete: if isAdmin()
+            && getAfter(docPath('attempts', attemptId)).data.section == request.resource.data.section));
+      allow delete: if (resource == null || historyRequired(attemptId,'removed-' + resource.data.get('historyId','legacy')))
+        && (isAdmin()
         || (isTeacher() && (resource == null
-            || (teaches(resource.data.grade, resource.data.section) && resultRetakeMoved(attemptId))));
+            || (teaches(resource.data.grade, resource.data.section) && resultRetakeMoved(attemptId)))));
     }
 
     // -------------------------------------------------------------- archive
@@ -710,8 +789,7 @@ service cloud.firestore {
         && d.items is list && d.items.size() <= 500 && d.version is int;
     }
     match /studentPortal/{docId} {
-      allow get: if isAdmin()
-        || (signedIn() && portalOn() && resource.data.version == portalSettings().get('version', 1));
+      allow get: if isAdmin();
       allow list: if false;
       allow create, update: if validPortalDoc(request.resource.data)
         && (isAdmin() || teaches(request.resource.data.grade, request.resource.data.section));
@@ -744,8 +822,26 @@ service cloud.firestore {
     //                            Readable only while published (state + version).
     // The two codes use different collections and hashes, so neither opens the other.
     function isExam(q) { return q.get('assessmentType', '') == 'examination'; }
+    function validPolicy(p) {
+      return p == null || (p is map && p.keys().hasOnly(['hidden','fullscreen','negative','grace','free','first','repeat','cap'])
+        && p.hidden is bool && p.fullscreen is bool && p.negative is bool
+        && p.free is int && p.free >= 0 && p.free <= 10000
+        && p.grace is number && p.grace >= 0 && p.grace <= 10000
+        && p.first is number && p.first >= 0 && p.first <= 10000
+        && p.repeat is number && p.repeat >= 0 && p.repeat <= 10000
+        && p.cap is number && p.cap >= 0 && p.cap <= 10000);
+    }
+    function validDraw(d) {
+      let s=d.get('selection',null);
+      let size=d.get('questionCount',0);
+      return s==null || (s is map && s.start is int && s.count is int && s.random is bool
+        && s.count>0 && s.start>0 && s.start+s.count-1<=size
+        && (!s.random || s.start==1)
+        && (!('positions' in s) || (!s.random && s.positions is list
+          && s.positions.size()==s.count && s.positions.toSet().size()==s.count)));
+    }
     function validExamFields(d) {
-      return d.get('assessmentType', 'normal') in ['normal', 'examination']
+      return validDraw(d) && validPolicy(d.get('markPolicy', null)) && d.get('assessmentType', 'normal') in ['normal', 'test', 'examination']
         && (d.get('examFrom', null) == null || d.examFrom is timestamp)
         && (d.get('examUntil', null) == null || d.examUntil is timestamp);
     }
@@ -769,7 +865,13 @@ service cloud.firestore {
     }
     // Who manages the codes: exam access = whoever may edit the quiz;
     // result access = whoever may manage its results. The Admin always.
-    function examEditor(q) { return isAdmin() || quizCan(q, 'editOwn', 'editAll'); }
+    function examEditor(q) {
+      return isAdmin() || (isTeacher() && mayEditKey(q, tabOrNull(q.get('categoryId','')), myId()));
+    }
+    function mayEditKey(q,tab,tid) {
+      let p = pickShare(shareIn(q,tid),tab,tid);
+      return fullIn(q,tab,tid) || (permOk(p,q.get('ownerId','') == tid ? 'editOwn':'editAll') && p.get('keys',false) == true);
+    }
     function resultManager(q) { return isAdmin() || quizCan(q, 'manageResults', 'manageResults'); }
     function examKeys() { return ['examCode', 'examGate', 'examEnabled']; }
     function resultKeys() { return ['resultCode', 'resultGate', 'resultEnabled', 'resultState', 'resultVersion', 'publishedAt']; }
@@ -792,7 +894,7 @@ service cloud.firestore {
     }
 
     match /examConfig/{quizId} {
-      allow get: if canSeeQuizId(quizId);
+      allow get: if isAdmin() || (isTeacher() && (examEditor(quizData(quizId)) || resultManager(quizData(quizId))));
       allow list: if isAdmin();
       allow create, update: if isAdmin()
         || (isTeacher() && exists(docPath('quizzes', quizId))
@@ -801,7 +903,7 @@ service cloud.firestore {
     }
     function examConfigOk(q, ch) {
       return ch.hasOnly(examKeys().concat(resultKeys()).concat(['updatedAt', 'updatedBy']))
-        && (!ch.hasAny(examKeys()) || quizCan(q, 'editOwn', 'editAll'))
+        && (!ch.hasAny(examKeys()) || examEditor(q))
         && (!ch.hasAny(resultKeys()) || quizCan(q, 'manageResults', 'manageResults'));
     }
     match /examGates/{gid} {
@@ -820,7 +922,7 @@ service cloud.firestore {
         && hexId(d.guess)
         && d.n == (resource == null ? 1 : resource.data.n + 1)
         && (resource == null || resource.data.n < 8 || request.time > resource.data.at + duration.value(60, 's'))
-        && isExam(quizData(d.quizId));
+        && keyed(quizData(d.quizId)) && validSession(studentSession()) && classKey(studentSession()) == classKey(d);
     }
     match /examTries/{key} {
       allow get, list, delete: if isAdmin();
@@ -836,8 +938,8 @@ service cloud.firestore {
         && d.quizId is string && d.uid == request.auth.uid && id == passId(d.quizId)
         && d.at == request.time
         && validRoll(d.rollNo) && validClassName(d.grade) && validClassName(d.section)
-        && isExam(q) && openForClass(q, d.grade, d.section) && examWindowOk(q)
-        && t.uid == request.auth.uid && t.guess == d.gate
+        && keyed(q) && openForClass(q, d.grade, d.section) && examWindowOk(q)
+        && sessionMatches(d) && t.uid == request.auth.uid && t.guess == d.gate
         && gateOn(d.gate, d.quizId)
         && exists(idx) && get(idx).data.studentId == d.studentId
         && rollAllowed(d.grade, d.section, d.rollNo);
@@ -850,7 +952,7 @@ service cloud.firestore {
 
     match /resultGates/{gid} {
       // A student checks a result code by reading ONE id (listing is refused).
-      allow get: if signedIn();
+      allow get: if isStaff();
       allow list: if isAdmin();
       allow create: if hexId(gid) && request.resource.data.keys().hasOnly(['quizId', 'at'])
         && request.resource.data.quizId is string && resultManager(quizData(request.resource.data.quizId));
@@ -874,13 +976,13 @@ service cloud.firestore {
     }
     function validExamResult(d) {
       return d.keys().hasOnly(['quizId', 'version', 'title', 'studentName', 'grade', 'section', 'rollNo', 'status',
-          'obtained', 'total', 'percentage', 'passPercent', 'passed', 'submittedAt', 'autoSubmitted', 'updatedAt'])
+          'obtained', 'rawMarks', 'graceMarks', 'penaltyMarks', 'total', 'percentage', 'passPercent', 'passed', 'submittedAt', 'autoSubmitted', 'updatedAt'])
         && d.quizId is string && d.version is int
         && d.grade is string && d.section is string && d.rollNo is string;
     }
     match /examResults/{rid} {
       // A missing id reads as "not found"; an unpublished result is refused.
-      allow get: if isAdmin() || (signedIn() && (resource == null || examResultOpen(resource.data)));
+      allow get: if isAdmin() || (isTeacher() && resultManager(quizData(resource.data.quizId)));
       allow list: if isAdmin() || (isTeacher() && resultManager(quizData(resource.data.quizId)));
       allow create, update: if hexId(rid) && validExamResult(request.resource.data)
         && resultManager(quizData(request.resource.data.quizId));
@@ -908,59 +1010,10 @@ service cloud.firestore {
         || (!exists(idx) && !('studentId' in d));
     }
 
-    function validNewAttempt(attemptId) {
-      let d = request.resource.data;
-      let quiz = get(docPath('quizzes', d.quizId)).data;
-      return d.keys().hasOnly(['uid', 'quizId', 'quizTitle', 'studentName', 'nameLower', 'studentId',
-          'rollNo', 'grade', 'section', 'status', 'questionCount', 'order', 'optionOrder',
-          'answers', 'answeredCount', 'currentIndex', 'focusLossCount',
-          'fullscreenExitCount', 'events', 'startedAt', 'lastSavedAt', 'submittedAt',
-          'timeLimitMin', 'timerStartedAt'])
-        && d.keys().hasAll(['uid', 'quizId', 'quizTitle', 'studentName', 'nameLower',
-          'rollNo', 'grade', 'section', 'status', 'questionCount', 'order', 'optionOrder',
-          'answers', 'answeredCount', 'currentIndex', 'focusLossCount',
-          'fullscreenExitCount', 'events', 'startedAt', 'lastSavedAt', 'submittedAt'])
-        && d.uid == request.auth.uid
-        && d.status == 'in_progress'
-        && validName(d.studentName)
-        && d.nameLower == d.studentName.lower()
-        // Roll numbers start at 1 and may not exceed the section's student
-        // limit from School settings (when one is set).
-        && validRoll(d.rollNo)
-        && rollAllowed(d.grade, d.section, d.rollNo)
-        && validClassName(d.grade)
-        && validClassName(d.section)
-        && attemptId == d.quizId + '_' + d.grade + '_' + d.section + '_' + d.rollNo
-        && studentLinkOk(d)
-        && quiz.active == true
-        && quiz.get('archived', false) != true
-        // A quiz made for one grade can only be taken by students of that
-        // grade (older quizzes without a grade are open to every grade), and
-        // a quiz for some sections only by students of those sections.
-        // Per-section opening (v3.4): only sections a teacher opened it for.
-        && (quiz.get('openSections', null) is list
-          ? (quiz.get('grade', '') == d.grade && quiz.openSections.hasAny([d.section]))
-          : ((quiz.get('grade', '') == '' || quiz.get('grade', '') == d.grade)
-            && (quiz.get('sections', []).size() == 0 || quiz.get('sections', []).hasAny([d.section]))))
-        && d.quizTitle == quiz.title
-        && d.questionCount == quiz.questionCount
-        && d.order is list && d.order.size() == quiz.questionCount
-        && d.optionOrder is map && d.optionOrder.size() == quiz.questionCount
-        && d.answers is map && d.answers.size() == 0
-        && d.answeredCount == 0 && d.currentIndex == 0
-        && d.focusLossCount == 0 && d.fullscreenExitCount == 0
-        && d.events is list && d.events.size() == 0
-        && d.startedAt == request.time
-        && d.lastSavedAt == request.time
-        && d.submittedAt == null
-        // The quiz's time limit is copied to the attempt (0 / missing = none);
-        // the timer itself starts later, when the student presses Begin.
-        && d.get('timeLimitMin', 0) == quizDuration(quiz)
-        && d.get('timerStartedAt', null) == null
-        // Examinations: only with an accepted access code for this student.
-        && (!isExam(quiz) || examStartOk(d, quiz));
+    function keyed(q) {
+      return (isExam(q) && !(exists(docPath('settings','portal')) && portalSettings().get('entryOptional',false))) || (q.get('assessmentType', '') == 'test' && (q.get('testKey',false) ||
+        (exists(docPath('settings','portal')) && portalSettings().get('requireTestKeys',false))));
     }
-
     // ----------------------------------------------------------- time limits
     // timeLimitMin (minutes) is fixed when the attempt is created.
     // timerStartedAt is set ONCE, to the server's clock (request.time), by

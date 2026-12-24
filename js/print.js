@@ -8,7 +8,7 @@
 //   - many attempts, with answers   -> answer sheets: per student the summary, then each quiz's answers
 // Student history reports use the same builder.
 
-import { loadAnswerKey, gradeAttempt, needsGrading } from "./grading.js";
+import { attemptKey, loadAnswerKey, gradeAttempt, needsGrading } from "./grading.js";
 import { performance, groupByStudent } from "./analytics.js";
 import { escapeHtml, formatDateTime, toDate } from "./utilities.js";
 import { nameFor, studentFor } from "./students.js";
@@ -210,7 +210,8 @@ export async function buildReport(entries, { title, subtitle = "", quizzes = new
   for (const quizId of new Set(entries.map((e) => e.attempt.quizId))) {
     try { keys.set(quizId, await loadAnswerKey(quizId)); } catch { keys.set(quizId, null); }
   }
-  const rows = entries.map((e) => toEntry(e, keys.get(e.attempt.quizId), quizzes.get(e.attempt.quizId), passPercent));
+  const rows = [];
+  for (const e of entries) rows.push(toEntry(e,await attemptKey(e.attempt,keys.get(e.attempt.quizId)),quizzes.get(e.attempt.quizId),passPercent));
   const groups = groupByStudent(rows);
   const body = groups.map((g) => studentSection(g, includeAnswers)).join("");
   return `
@@ -239,6 +240,9 @@ export function printHtml(html) {
     window.removeEventListener("afterprint", cleanup);
   };
   window.addEventListener("afterprint", cleanup);
-  // Give the browser a moment to lay out a long report before printing.
-  setTimeout(() => window.print(), 50);
+  // Keep the print surface alive until the browser has decoded the illustrations.
+  return Promise.all([...root.querySelectorAll("img")].map(img=>img.decode()))
+    .then(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())))
+    .then(()=>window.print())
+    .catch(error=>{cleanup();throw error;});
 }

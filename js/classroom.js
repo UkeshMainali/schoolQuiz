@@ -28,7 +28,7 @@ const TIMER_PRESETS = [30, 60, 120, 180, 300]; // seconds
 let current = null; // the open session (only one at a time)
 
 /** Opens a quiz picker (every quiz the teacher may present), then the mode. */
-export function openClassroomPicker(quizzes) {
+export function openClassroomPicker(quizzes, practiceLoader = null) {
   const list = [...quizzes].sort((a, b) => String(a.grade || "").localeCompare(String(b.grade || ""), undefined, { numeric: true })
     || String(a.title).localeCompare(String(b.title), undefined, { numeric: true }));
   const backdrop = document.createElement("div");
@@ -43,9 +43,15 @@ export function openClassroomPicker(quizzes) {
     </div>`;
   const listBox = backdrop.querySelector(".cm-pick-list");
   const search = backdrop.querySelector(".cm-pick-search");
+  const filters = document.createElement("div");
+  filters.className = "actions-row";
+  const options = (name,values) => `<select aria-label="${name}"><option value="">All ${name}</option>${[...new Set(values.filter(Boolean))].sort().map(v=>`<option>${escapeHtml(v)}</option>`).join("")}</select>`;
+  filters.innerHTML = options("grades",list.map(q=>q.grade)) + options("sections",list.flatMap(q=>q.sections||[])) + options("types",list.map(q=>q.assessmentType||"normal")) + options("statuses",["Open","Closed"]);
+  search.after(filters);
+  const [grade,section,type,status] = filters.querySelectorAll("select");
   const paint = () => {
     const term = search.value.trim().toLowerCase();
-    const shown = list.filter((q) => !term || String(q.title).toLowerCase().includes(term) || q.id.toLowerCase().includes(term));
+    const shown = list.filter(q=>(!grade.value || !q.grade || grade.value===q.grade) && (!section.value || !q.sections?.length || q.sections.includes(section.value)) && (!type.value || type.value===(q.assessmentType||"normal")) && (!status.value || status.value===(q.active?"Open":"Closed"))).filter((q) => !term || String(q.title).toLowerCase().includes(term) || q.id.toLowerCase().includes(term));
     listBox.innerHTML = shown.length ? shown.map((q) => `
       <button type="button" class="cm-pick-item" data-quiz="${escapeHtml(q.id)}" data-icon="none" role="listitem">
         <span class="cm-pick-main"><b>${escapeHtml(q.title)}</b>
@@ -59,6 +65,7 @@ export function openClassroomPicker(quizzes) {
   const close = () => { document.removeEventListener("keydown", onKey); backdrop.remove(); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
+  filters.addEventListener("change",paint);
   search.addEventListener("input", paint);
   backdrop.addEventListener("click", (e) => {
     if (e.target === backdrop || e.target.closest("[data-close]")) { close(); return; }
@@ -66,7 +73,7 @@ export function openClassroomPicker(quizzes) {
     if (!item) return;
     const quiz = list.find((q) => q.id === item.dataset.quiz);
     close();
-    if (quiz) openClassroom(quiz);
+    if (quiz) openClassroom(quiz, practiceLoader);
   });
 }
 
@@ -85,7 +92,7 @@ async function loadQuestions(quiz) {
 }
 
 /** Opens Live Classroom Mode for one quiz. */
-export async function openClassroom(quiz) {
+export async function openClassroom(quiz, practiceLoader = null) {
   if (current) current.close();
   const s = {
     quiz,
@@ -427,7 +434,7 @@ export async function openClassroom(quiz) {
 
   // ------------------------------------------------------------ load
   try {
-    s.questions = await loadQuestions(quiz);
+    s.questions = practiceLoader ? await practiceLoader(quiz) : await loadQuestions(quiz);
   } catch (err) {
     console.error(err);
     if (!root.isConnected) return;

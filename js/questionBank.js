@@ -220,18 +220,26 @@ export function buildQuiz(lessons, { title, grade, merge = false } = {}) {
   const questions = [];
   const seenKeys = new Set();
   const seenText = new Map();
+  const usedIds = new Set();
   lessons.forEach((lesson) => {
     lesson.questions.forEach((q) => {
       const key = `${lesson.lessonId}/${q.id}`;
       if (seenKeys.has(key)) { warnings.push(`Skipped duplicate question ${q.id} from ${lesson.title}.`); return; }
-      const textKey = q.text.toLowerCase().replace(/\s+/g, " ");
+      const textKey = JSON.stringify([q.text.toLowerCase().replace(/\s+/g," ").trim(),q.type,q.options,q.correctOptionId,q.acceptedAnswers,q.caseSensitive,q.trimWhitespace,q.image,q.marks,q.explanation]);
       if (merge && seenText.has(textKey)) {
-        warnings.push(`Skipped "${q.text.slice(0, 60)}" from ${lesson.title}: the same question is already in ${seenText.get(textKey)}.`);
+        warnings.push(`Skipped "${q.text.slice(0, 60)}" from ${lesson.title}: an identical question is already in ${seenText.get(textKey)}.`);
         return;
       }
       seenKeys.add(key);
       seenText.set(textKey, lesson.title);
-      questions.push({ ...q, id: merge ? `${lesson.lessonId}-${q.id}`.slice(0, 80) : q.id, sourceQuestionId: q.id });
+      const base = merge ? `${lesson.lessonId}-${q.id}`.slice(0,80) : q.id;
+      let id=base, suffix=1;
+      while (usedIds.has(id)) {
+        const tail="-"+(++suffix);
+        id=base.slice(0,80-tail.length)+tail;
+      }
+      usedIds.add(id);
+      questions.push({ ...q, id, sourceQuestionId:q.id });
     });
   });
   const first = lessons[0];
@@ -294,7 +302,7 @@ export function toAnswerKey(quiz) {
     passPercent: quiz.passPercent ?? null,
     questions: quiz.questions.map((q) => {
       const base = {
-        id: q.id, type: q.type, text: q.text, marks: q.marks, explanation: q.explanation || "",
+        id: q.id, sourceQuestionId:q.sourceQuestionId || q.id, type: q.type, text: q.text, marks: q.marks, explanation: q.explanation || "",
         lessonId: q.lessonId || "", lessonTitle: q.lessonTitle || ""
       };
       return q.type === "short_answer"

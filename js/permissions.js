@@ -8,8 +8,7 @@
 //
 // Rules (the same ones firestore.rules enforce on every write):
 //   - The Admin can do everything, everywhere.
-//   - A teacher has full control of their own quizzes in their own tabs
-//     (or in no tab).
+//   - A teacher has full control of their own quizzes in any tab.
 //   - Anywhere else a teacher can only do what a share allows. A share given
 //     on the quiz itself wins over the share of its tab (inheritance with
 //     override). Without "view" a share gives nothing.
@@ -29,6 +28,12 @@ export const PERMS = [
   { key: "editAll", label: "Edit all quizzes", text: "Can edit quizzes created by other teachers or the Admin.", scope: "both" },
   { key: "deleteOwn", label: "Delete own quizzes", text: "Can delete quizzes they created.", scope: "both" },
   { key: "deleteAll", label: "Delete all quizzes", text: "Can delete other teachers' or the Admin's quizzes.", scope: "both" },
+  ...[["exportJson","Export JSON"],["exportExcel","Export Excel"],["exportPdf","Export PDF"],["merge","Merge or duplicate"]].map(([key,label]) => ({key,label,text:"Allows a copy of questions and answers.",scope:"both"})),
+  { key: "selection", label: "Question selection", text: "Requires edit rights on the quiz.", scope: "both" },
+  { key: "randomization", label: "Shuffle questions and options", text: "Requires edit rights on the quiz.", scope: "both" },
+  { key: "assessment", label: "Change assessment type", text: "Requires edit rights on the quiz.", scope: "both" },
+  { key: "keys", label: "Configure quiz keys and availability", text: "Requires edit rights on the quiz.", scope: "both" },
+  { key: "marks", label: "Manage grace marks and penalties", text: "Requires edit rights on the quiz.", scope: "both" },
   { key: "questions", label: "Manage questions", text: "Can replace the questions of quizzes they may edit.", scope: "both" },
   { key: "move", label: "Move quizzes", text: "Can move quizzes between tabs they have permission to manage.", scope: "both" },
   { key: "publish", label: "Publish quizzes", text: "Can open quizzes for students and close them.", scope: "both" },
@@ -45,13 +50,13 @@ export const PRESETS = {
   viewer: { label: "Viewer", text: "Can only view.", perms: on("view") },
   contributor: { label: "Contributor", text: "Creates quizzes and manages their own.", perms: on("view", "create", "editOwn", "deleteOwn", "questions", "viewResults") },
   editor: { label: "Editor", text: "Also edits other people's quizzes.", perms: on("view", "create", "editOwn", "editAll", "deleteOwn", "questions", "move", "viewResults") },
-  manager: { label: "Manager", text: "Manages almost everything in the tab.", perms: on(...PERM_KEYS.filter((k) => k !== "share")) }
+  manager: { label: "Manager", text: "Manages almost everything in the tab.", perms: on(...PERM_KEYS.filter((k) => !["share","merge","exportJson","exportExcel","exportPdf"].includes(k))) }
 };
 
 /** A clean permission map: every key, true/false only. */
 export function cleanPerms(p, scope = "tab") {
   const out = {};
-  PERMS.forEach(({ key, scope: s }) => { out[key] = !!(p && p[key] === true) && (s === "both" || s === scope); });
+  PERMS.forEach(({ key, scope: s }) => { out[key] = p?.[key] === true && (s === "both" || s === scope); });
   return out;
 }
 
@@ -123,19 +128,22 @@ export function inForeignTab(quiz) {
  * { view, edit, del, questions, move, publish, archive, share, viewResults, manageResults, own, full, via }
  */
 export function quizAccess(quiz) {
-  const all = (v) => ({ view: v, edit: v, del: v, questions: v, move: v, publish: v, archive: v, share: v, viewResults: v, manageResults: v });
+  const all = (v) => ({ selection:v,randomization:v,assessment:v,keys:v,marks:v,merge:v,exportJson:v,exportExcel:v,exportPdf:v,view: v, edit: v, del: v, questions: v, move: v, publish: v, archive: v, share: v, viewResults: v, manageResults: v });
   if (!quiz) return { ...all(false), own: false, full: false, via: null };
   if (isAdmin()) return { ...all(true), own: quiz.ownerId === session.teacherId, full: true, via: "admin" };
   const own = quiz.ownerId === session.teacherId;
-  if (own && !inForeignTab(quiz)) return { ...all(true), own: true, full: true, via: "owner" };
+  if (own) return { ...all(true), own: true, full: true, via: "owner" };
   const { perms, via } = sharePerms(quiz);
   const ok = (k) => !!(perms && perms.view === true && perms[k] === true);
-  const tab = tabOf(quiz);
+  const fieldAccess = cleanPerms(perms,"quiz");
+  const mayEdit = ok(own ? "editOwn" : "editAll");
   return {
+    ...Object.fromEntries(["selection","randomization","assessment","keys","marks"].map(k=>[k, mayEdit && fieldAccess[k]])),
     own,
     full: false,
     via,
-    view: own || ok("view") || (!!tab && tab.ownerId === session.teacherId),
+    merge:ok("merge"),exportJson:ok("exportJson"),exportExcel:ok("exportExcel"),exportPdf:ok("exportPdf"),
+    view: ok("view"),
     edit: ok(own ? "editOwn" : "editAll"),
     del: ok(own ? "deleteOwn" : "deleteAll"),
     questions: ok("questions") && ok(own ? "editOwn" : "editAll"),

@@ -193,7 +193,7 @@ async function runGrouped(groups, onProgress, maxWrites = BATCH_WRITES) {
   };
   try {
     for (const group of groups) {
-      if (writes + group.ops.length > maxWrites) await commit();
+      if (writes + group.ops.length > maxWrites || (pending.length && group.ops.some(op=>op.col==="results"))) await commit();
       group.ops.forEach((op) => {
         const ref = doc(db, op.col, op.id);
         if (op.type === "set") batch.set(ref, op.data);

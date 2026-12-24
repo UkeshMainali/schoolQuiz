@@ -1,12 +1,7 @@
+import { studentAccess } from "./firebase.js";
 // Examinations (v4.0): shared logic for students and staff.
 //
-// An examination is a quiz with assessmentType "examination". Its list
-// document stays public (title, subject, time, marks), but its questions are
-// unlocked only by an EXAMINATION ACCESS CODE, and its results only by a
-// separate RESULT ACCESS CODE plus the student's own personal code (the one
-// on their Check My Results slip). No server is used: firestore.rules check
-// everything, and the codes never appear in a document students can read.
-//
+// Firestore verifies exam passes. Trusted callables deliver quizzes and published results.
 //   examConfig/{quizId}       both codes and their state (staff only)
 //   examGates/{hash}          exists while the exam code works; hash of quizId + code
 //   examTries/{quizId_g_s_r}  each code try is recorded first (8 quick tries, then 1 a minute)
@@ -126,19 +121,7 @@ export async function loadResultList(grade) {
  *   { state: "ok", result }
  */
 export async function lookupExamResult(quizId, { grade, section, roll, resultCode, personalCode }) {
-  const list = await getDoc(doc(db, "examResultList", quizId));
-  if (!list.exists()) return { state: "closed" };
-  const gate = await getDoc(doc(db, "resultGates", await resultGateId(quizId, resultCode)));
-  if (!gate.exists() || gate.data().quizId !== quizId) return { state: "badCode" };
-  // Not published yet: the same answer for everybody (nothing about any student).
-  if (list.data().state !== "published") return { state: "pending" };
-  try {
-    const snap = await getDoc(doc(db, "examResults", await examResultId(quizId, grade, section, roll, resultCode, personalCode)));
-    if (!snap.exists()) return { state: "none" };
-    return { state: "ok", result: snap.data(), list: list.data() };
-  } catch (err) {
-    // Withheld again a moment ago, or published under an older result code.
-    if (err?.code === "permission-denied") return { state: "pending" };
-    throw err;
-  }
+  const response = await studentAccess({action: "exam", quizId, grade, section, roll, resultCode, personalCode});
+  if (response.state === "locked") throw new Error("Too many attempts. Try again in five minutes.");
+  return response;
 }

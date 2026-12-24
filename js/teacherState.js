@@ -3,11 +3,11 @@
 // listeners (live updates): the first snapshot is the normal load, and after
 // that only changed documents are read.
 
-import { db, collection, getDocs, doc, onSnapshot } from "./firebase.js";
+import { db, collection, query, where, getDocs, doc, onSnapshot } from "./firebase.js";
 import { loadSettings, normalizeSettings, showNotice, hideNotice } from "./utilities.js";
 import { loadCategories, ensureTabsMigrated, tabQueries, cleanCategories, sortTabs, indexTabs } from "./quizCategories.js";
 import { loadStudents, watchStudents } from "./students.js";
-import { quizForMyClasses, isAdmin } from "./roles.js";
+import { session, quizForMyClasses, isAdmin } from "./roles.js";
 import { quizAccess } from "./permissions.js";
 
 export const teacher = {
@@ -18,25 +18,36 @@ export const teacher = {
 };
 
 export async function loadTeacherData() {
-  const [settings] = await Promise.all([loadSettings(), watchQuizzes(), migrateAndLoadTabs(), watchStudentDirectory()]);
+  const [settings] = await Promise.all([loadSettings(), migrateAndLoadTabs().then(watchQuizzes), watchStudentDirectory()]);
   teacher.settings = settings;
   watchSettings();
 }
 
 let watching = false;
-/** Live quiz list. Resolves after the first snapshot; falls back to one read if listening fails. */
+
+function quizQueries() {
+  const quizzes=collection(db,"quizzes"), id=session.teacherId;
+  if (isAdmin()) return [quizzes];
+  return [query(quizzes,where("ownerId","==",id)),query(quizzes,where("sharedWith","array-contains",id)),
+    ...teacher.categories.filter(t=>t.shares?.[id]?.view===true).map(t=>query(quizzes,where("categoryId","==",t.id)))];
+}
+let stopLists=[];
 function watchQuizzes() {
-  return new Promise((resolve) => {
-    let first = true;
-    onSnapshot(collection(db, "quizzes"), (snap) => {
-      teacher.quizzes = new Map(snap.docs.map((d) => quizEntry(d)));
-      if (first) { first = false; resolve(); }
+  stopLists.forEach(stop=>stop());
+  const sources=quizQueries(), parts=sources.map(()=>[]);
+  teacher.quizzes.clear();
+  return Promise.all(sources.map((source,i)=>new Promise(resolve=>{
+    const apply=docs=>{
+      parts[i]=docs.map(quizEntry);
+      teacher.quizzes=new Map(parts.flat());
       notify("quizzes");
-    }, (err) => {
-      console.warn("Live quiz list unavailable", err);
-      if (first) { first = false; reloadQuizzes().catch(() => {}).finally(resolve); }
-    });
-  });
+      resolve();
+    };
+    stopLists.push(onSnapshot(source,snap=>apply(snap.docs),err=>{
+      console.warn("Quiz list unavailable",err);
+      apply([]);
+    }));
+  })));
 }
 
 /** Live student directory (names shown everywhere). */
@@ -125,13 +136,14 @@ export async function reloadCategories() {
 export function setCategories(list) {
   teacher.categories = list;
   indexTabs(list);
+  if (stopLists.length && !isAdmin()) void watchQuizzes();
   notify("categories");
 }
 
 /** Reads the quiz list documents (small: questions live in quizContent). */
 export async function reloadQuizzes() {
-  const snap = await getDocs(collection(db, "quizzes"));
-  teacher.quizzes = new Map(snap.docs.map((d) => quizEntry(d)));
+  const snapshots = await Promise.all(quizQueries().map(source=>getDocs(source)));
+  teacher.quizzes = new Map(snapshots.flatMap(snap=>snap.docs.map(quizEntry)));
   notify("quizzes");
 }
 

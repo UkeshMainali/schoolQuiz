@@ -1,3 +1,4 @@
+import { templates } from "./templates.js";
 // Sharing dialogs and the staff directory (v3.3).
 //
 //   staffDirectory/{teacherId}  { name, username, role, status }  names of the
@@ -85,8 +86,8 @@ export function sharedSummary(resource) {
 
 // ------------------------------------------------------------- share dialog
 
-const presetOptions = (scope, value) => [...Object.entries(PRESETS).map(([id, p]) => [id, p.label]), ["custom", "Custom"]]
-  .map(([id, label]) => `<option value="${id}"${id === value ? " selected" : ""}>${escapeHtml(label)}</option>`).join("");
+const presetOptions = (choices, value) => [...Object.entries(choices).map(([id, p]) => [id, p.label]), ["custom", "Custom"]]
+  .map(([id, label]) => `<option value="${escapeHtml(id)}"${id === value ? " selected" : ""}>${escapeHtml(label)}</option>`).join("");
 
 /**
  * Opens the share dialog for a tab (kind "tab", col "tabs") or a quiz (kind
@@ -101,6 +102,7 @@ export async function openShareDialog({ kind, resource, access, myPerms = null, 
   const original = Object.fromEntries(Object.entries(resource.shares || {}).map(([id, p]) => [id, cleanPerms(p, scope)]));
   const draft = JSON.parse(JSON.stringify(original));
   const people = teachersOnly().filter((t) => t.teacherId !== resource.ownerId && t.teacherId !== session.teacherId);
+  const library = await templates(teachersOnly());
   const expanded = new Set();
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
@@ -112,6 +114,7 @@ export async function openShareDialog({ kind, resource, access, myPerms = null, 
         ? "Teachers get these permissions for every quiz in this tab. A quiz shared on its own keeps its own permissions."
         : "These permissions apply to this quiz only and win over the permissions of its tab. The tab itself is not shared."}
         ${isAdmin() ? "" : " You can give at most the permissions you have yourself."}</p>
+      <details data-sh="templates"></details>
       <div class="share-tools">
         <input type="search" data-sh="search" placeholder="Search teachers" aria-label="Search teachers">
         <span class="small muted" data-sh="count"></span>
@@ -133,19 +136,20 @@ export async function openShareDialog({ kind, resource, access, myPerms = null, 
       const id = escapeHtml(t.teacherId);
       const p = draft[t.teacherId];
       const has = !!p;
-      const preset = has ? presetOf(p, scope) : "contributor";
+      const preset = Object.entries(library.choices()).find(([,v])=>JSON.stringify(cleanPerms(v.perms,scope))===JSON.stringify(p))?.[0] || "custom";
       const locked = !isAdmin() && !allowed(t.teacherId, null);
       return `<div class="share-row${has ? " is-on" : ""}${t.status === "disabled" ? " row-muted" : ""}">
         <div class="share-main">
           <label class="check share-who"><input type="checkbox" data-sh-on="${id}"${has ? " checked" : ""}${locked ? " disabled" : ""}>
             <span><b>${escapeHtml(t.name || t.username)}</b> <span class="small muted">${escapeHtml(t.username || "")}${t.status === "disabled" ? " · deactivated" : ""}</span></span></label>
-          ${has ? `<label class="share-preset"><span class="sr-only">Access level for ${escapeHtml(t.name)}</span><select data-sh-preset="${id}"${locked ? " disabled" : ""}>${presetOptions(scope, preset)}</select></label>
+          ${has ? `<label class="share-preset"><span class="sr-only">Access level for ${escapeHtml(t.name)}</span><select data-sh-preset="${id}"${locked ? " disabled" : ""}>${presetOptions(library.choices(), preset)}</select></label>
           <button type="button" class="btn btn-small btn-ghost" data-sh-more="${id}" data-icon="${expanded.has(t.teacherId) ? "chevron-up" : "sliders"}">${expanded.has(t.teacherId) ? "Hide" : "Customise"}</button>` : ""}
         </div>
         ${has && expanded.has(t.teacherId) ? `<div class="perm-grid">${perms.map((x) => `<label class="chip-check" title="${escapeHtml(x.text)}"><input type="checkbox" data-sh-perm="${id}" value="${x.key}"${p[x.key] ? " checked" : ""}${locked || (x.key === "view") ? " disabled" : ""}><span>${escapeHtml(x.label)}</span></label>`).join("")}</div>` : ""}
       </div>`;
     }).join("") : `<p class="empty small">${people.length ? "No teacher matches this search." : "There are no other teachers yet. Add teachers first."}</p>`;
   };
+  library.attach($("templates"),render);
   render();
   document.body.appendChild(backdrop);
   $("search").focus();
@@ -158,7 +162,7 @@ export async function openShareDialog({ kind, resource, access, myPerms = null, 
     } else if (t.dataset.shPreset) {
       const v = t.value;
       if (v === "custom") expanded.add(t.dataset.shPreset);
-      else draft[t.dataset.shPreset] = cleanPerms(PRESETS[v].perms, scope);
+      else draft[t.dataset.shPreset] = cleanPerms(library.choices()[v].perms, scope);
     } else if (t.dataset.shPerm) {
       const p = draft[t.dataset.shPerm];
       if (p) { p[t.value] = t.checked; p.view = true; }

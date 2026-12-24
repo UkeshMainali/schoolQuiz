@@ -5,13 +5,13 @@
 // archive / restore and delete for the Admin only (teachers send a request).
 // firestore.rules decide what can really be read or changed.
 
-import { db, doc, getDoc, getDocFromServer, setDoc, onSnapshot } from "./firebase.js";
+import { collection, query, orderBy, limit, getDocs, db, doc, getDoc, getDocFromServer, setDoc, onSnapshot } from "./firebase.js";
 import { watchStaff } from "./auth.js";
 import { signalClasses } from "./live.js";
 import { isAdmin, NO_PERMISSION } from "./roles.js";
 import { lookupStudent } from "./students.js";
 import { openRequestDialog } from "./requests.js";
-import { loadAnswerKey, gradeAttempt, buildResultDoc, needsGrading } from "./grading.js";
+import { attemptKey, loadAnswerKey, gradeAttempt, buildResultDoc, needsGrading } from "./grading.js";
 import { setReviewStatus, archiveRecords, restoreRecords, deleteRecords, allowRetake, submitForStudents, SOURCES } from "./records.js";
 import { buildBackup } from "./backup.js";
 import { buildReport, printHtml } from "./print.js";
@@ -109,12 +109,15 @@ async function load() {
     }
     attempt = { id: aSnap.id, ...aSnap.data() };
     result = rSnap.exists() ? { id: rSnap.id, ...rSnap.data() } : null;
-    const qSnap = await getDoc(doc(db, "quizzes", attempt.quizId));
-    quiz = qSnap.exists() ? { id: qSnap.id, ...qSnap.data() } : null;
+    const qSnap = await getDoc(doc(db, "quizzes", attempt.quizId)).catch(error=>{
+      if(error.code!=="permission-denied")throw error;
+      return null;
+    });
+    quiz = qSnap?.exists() ? { id: qSnap.id, ...qSnap.data() } : null;
     // A missing or unreadable answer key (e.g. the quiz was deleted) must not
     // hide the record: the saved result still holds every answer.
     [key, student] = await Promise.all([
-      loadAnswerKey(attempt.quizId, { refresh: true }).catch((err) => { console.warn("Answer key not readable", err); return null; }),
+      loadAnswerKey(attempt.quizId, { refresh: true }).then(k=>attemptKey(attempt,k)).catch((err) => { console.warn("Answer key not readable", err); return null; }),
       currentStudent(attempt)
     ]);
     render();
@@ -164,7 +167,23 @@ function note(text, type = "info") { showNotice($("notice"), text, type); }
 const historyUrl = () => student?.id ? `dashboard.html#student=${encodeURIComponent(student.id)}` : historyLink(attempt.grade, attempt.section, attempt.rollNo);
 const shownName = () => student?.name || attempt.studentName || "";
 
+$("scoreHistory").addEventListener("toggle",async()=>{
+  if (!$("scoreHistory").open || !isAdmin()) return;
+  const target=$("scoreChanges");
+  target.textContent="Loading score history…";
+  try {
+    const changes=await getDocs(query(collection(db,"scoreHistory",attemptId,"changes"),orderBy("at","desc"),limit(50)));
+    const describe=s=>s ? "Raw "+s.raw+" + "+s.grace+" grace − "+s.penalty+" penalty = "+s.final+" / "+s.total : "No active result";
+    target.innerHTML=changes.empty ? "<p>No score changes recorded yet.</p>" :
+      "<p>Latest 50 changes, including moves to and from the archive.</p>"+changes.docs.map(d=>{
+        const c=d.data();
+        return `<p><b>${escapeHtml(formatDateTime(c.at))}</b> · ${escapeHtml(c.actor)}<br>${escapeHtml(describe(c.previous))} → ${escapeHtml(describe(c.current))}</p>`;
+      }).join("");
+  } catch {target.textContent="Could not load score history. Reopen to retry.";}
+});
+
 function render() {
+  $("scoreHistory").hidden=!isAdmin();
   $("loading").hidden = true;
   $("content").hidden = false;
   document.title = `${shownName()} – Result`;
@@ -176,7 +195,7 @@ function render() {
   const missingResult = submitted && !result;
   const g = key ? gradeAttempt(attempt, key, result?.overrides || {}, settings.passPercent) : null;
   // Show the saved result when it is current; otherwise the live calculation.
-  const shown = submitted && result && !stale ? result : g;
+  const shown = submitted && result && (!stale || !key) ? result : g;
   const review = submitted ? (attempt.reviewStatus || "pending") : null;
 
   const badges = [];
@@ -197,7 +216,8 @@ function render() {
   else hideNotice($("notice"));
 
   const cards = shown ? [
-    ["Obtained marks", shown.obtainedMarks],
+    ...(shown.rawMarks == null ? [] : [["Raw marks",shown.rawMarks],["Grace marks",shown.graceMarks],["Penalty",shown.penaltyMarks]]),
+    ["Final marks", shown.obtainedMarks],
     ["Total marks", shown.totalMarks],
     ["Percentage", `${shown.percentage}%`],
     ["Correct", shown.correctCount],

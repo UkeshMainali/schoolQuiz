@@ -56,7 +56,7 @@ export async function loadStudents() {
 // their classes are read in full as before.
 
 const CACHE_VERSION = 1;
-const cacheKey = () => `ees.students.${auth.currentUser?.uid || "?"}`;
+const cacheKey = () => `ees.students.${db.app?.options?.projectId || 'demo-ees'}.${auth.currentUser?.uid || "?"}`;
 const ms = (t) => (t?.toMillis ? t.toMillis() : typeof t === "number" ? t : t instanceof Date ? t.getTime() : 0);
 let watermark = 0; // newest createdAt/updatedAt seen (server time, ms)
 

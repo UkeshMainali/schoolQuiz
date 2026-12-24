@@ -1,3 +1,5 @@
+import {reveal} from './disclosure.js';
+import { exportBanks } from "./quizExport.js";
 // Quizzes tab: add quizzes from question-bank files (each lesson separately
 // or several lessons merged), and manage existing quizzes (open/close, edit
 // details, archive, answer key, delete).
@@ -10,7 +12,8 @@
 //   quizContent/{id}  questions and options, no answers (students can read while the quiz is open)
 //   answerKeys/{id}   correct answers (teacher only)
 
-import { db, doc, writeBatch, serverTimestamp, Timestamp } from "./firebase.js";
+import { importQueue } from "./importQueue.js";
+import { db, doc, runTransaction, writeBatch, serverTimestamp, Timestamp } from "./firebase.js";
 import { parseQuestionBank, buildQuiz, toQuizMeta, toQuizContent, toAnswerKey } from "./questionBank.js";
 import { isExcelFile, excelToBank, downloadJsonTemplate, downloadExcelTemplate } from "./bankFormats.js";
 import { loadAnswerKey, clearKeyCache } from "./grading.js";
@@ -19,7 +22,7 @@ import { pagerHtml, pageSlice, clampPage, getPageSize, setPageSize, pageAfterRes
 import { escapeHtml, friendlyError, confirmDialog, inputDialog, formModal, pluralize, formatDateTime, formatDate, toDate, storage, skeleton, quizDuration, durationLabel, MAX_DURATION_MIN, quizMinTime, quizMinQuestionSec, MAX_MIN_QUESTION_SEC } from "./utilities.js";
 import { openClassroom, openClassroomPicker } from "./classroom.js";
 import { sortRows, nextSort, paintSortHeaders } from "./tableSort.js";
-import { session, isAdmin, ownsQuiz, myGrades, mySections, sectionsText, sectionsHtml, quizForMyClasses, NO_PERMISSION } from "./roles.js";
+import { session, isAdmin, myGrades, mySections, sectionsText, sectionsHtml, NO_PERMISSION } from "./roles.js";
 import { quizAccess, tabAccess, canMoveTo, accessLabel, shareFor, presetLabel, canGrant, openState, openChange, openTargets } from "./permissions.js";
 import { openShareDialog, describeShareChange, audienceFor, sharedSummary, loadStaff, staffName } from "./sharing.js";
 import { openQuizResults } from "./sharedResults.js";
@@ -31,11 +34,16 @@ import {
   nameProblem, categoryOf, categoryName, updateStamp
 } from "./quizCategories.js";
 
-const QUIZZES_PER_BATCH = 100; // 3 writes each, below Firestore's 500 limit
 // Bulk changes: the Admin writes many quizzes per batch; a teacher's writes are
 // checked against tab and quiz shares by the rules, so they go in small batches.
 const bulkBatchSize = () => (isAdmin() ? 400 : 10);
 const TAB_KEY = "cq_quiz_tab";
+const archiveChange=q=>({archived:true,active:false,...(Array.isArray(q.openSections)?{openSections:[]}:{})});
+function deletionWarning(quizzes) {
+  const used=quizzes.filter(q=>q.firstOpenedAt || q.openedSections?.length || q.active);
+  return "Deleting a quiz removes its questions and answer key. Existing result records remain, but older attempts may become impossible to regrade. Archive instead to keep the original bank."+
+    (used.length?" "+used.length+" selected quizzes have been opened for students.":"");
+}
 
 // Sort values for the quiz table columns.
 const STATUS_ORDER = (q) => (q.archived ? 2 : isOpen(q) ? 0 : 1);
@@ -57,10 +65,11 @@ const QUIZ_VALUE = {
 const gradeLabel = (g) => (g ? `Grade ${escapeHtml(g)}` : "Any grade");
 /** "Section A, B", or "All sections" (none chosen, or every section of the grade chosen). */
 const sectionsLabel = (q) => escapeHtml(sectionsText(teacher.settings, q.grade, q.sections, { prefix: (q.sections || []).length === 1 ? "Section " : "Sections " }));
-/** Who owns a quiz: a teacher's name, or "Admin" (also for quizzes made before roles existed). */
+// Key-backed classroom presentation requires appropriate access.
+const canPresent = a => a.full || a.questions || a.manageResults || a.viewResults;
 export function ownerLabel(q) {
   if (q.ownerRole === "teacher") return q.ownerName || "Teacher";
-  return q.ownerId ? (q.ownerName || "Admin") : "Admin (older quiz)";
+  return q.ownerId ? (q.ownerName || staffName(q.ownerId,q.ownerRole === "admin" ? "Admin" : "Teacher")) : "Unassigned (older quiz)";
 }
 /** Who created a quiz (stays the same when the Admin transfers ownership). */
 export function creatorLabel(q) {
@@ -192,6 +201,7 @@ export class QuizAdmin {
             <div class="qtab-actions" data-q="tab-actions"></div>
           </div>
         </div>
+        <div data-q="operation" class="quiz-operation" role="status" aria-live="polite" hidden></div>
         <div class="selection-bar bulk-bar quiz-bulk" data-q="selection" hidden>
           <b data-q="sel-count"></b>
           <div class="bulk-actions" data-q="bulk"></div>
@@ -365,7 +375,7 @@ export class QuizAdmin {
 
   /** Quizzes that can be presented in Live Classroom Mode: every quiz the user may open the answer key of. */
   classroomQuizzes() {
-    return [...teacher.quizzes.values()].filter((q) => !q.archived && (isAdmin() || ownsQuiz(q) || quizForMyClasses(q) || quizAccess(q).view));
+    return [...teacher.quizzes.values()].filter((q) => !q.archived && canPresent(quizAccess(q)));
   }
 
   /** The quizzes this page shows: all for the Admin; a teacher's own and those shared with them. */
@@ -618,7 +628,7 @@ export class QuizAdmin {
     this.filters.grade = sel.value;
     const own = this.$("owner");
     if (own) {
-      const owners = [...new Map(this.myQuizzes().map((q) => [q.ownerRole === "teacher" ? q.ownerId : "__admin", ownerLabel(q).replace(" (older quiz)", "")])).entries()]
+      const owners = [...new Map(this.myQuizzes().map((q) => [q.ownerRole === "admin" ? "__admin" : q.ownerId || "__legacy", ownerLabel(q).replace(" (older quiz)", "")])).entries()]
         .sort((a, b) => (a[0] === "__admin" ? -1 : b[0] === "__admin" ? 1 : a[1].localeCompare(b[1])));
       own.innerHTML = '<option value="">Everyone</option>' + owners.map(([id, name]) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join("");
       own.value = owners.some(([id]) => id === this.filters.owner) ? this.filters.owner : "";
@@ -644,7 +654,7 @@ export class QuizAdmin {
       .filter((q) => !this.filters.mine || (this.filters.mine === "own" ? q.ownerId === session.teacherId : q.ownerId !== session.teacherId))
       .filter((q) => this.statusMatches(q))
       .filter((q) => !this.filters.grade || String(q.grade) === this.filters.grade)
-      .filter((q) => !this.filters.owner || (this.filters.owner === "__admin" ? q.ownerRole !== "teacher" : q.ownerId === this.filters.owner))
+      .filter((q) => !this.filters.owner || (this.filters.owner === "__admin" ? q.ownerRole === "admin" : (q.ownerId || "__legacy") === this.filters.owner))
       .filter((q) => !term || String(q.title).toLowerCase().includes(term) || q.id.toLowerCase().includes(term));
     return sortRows(list, this.sort, {
       value: (q, k) => (k === "attempts" ? (this.attemptCounts.has(q.id) ? this.attemptCounts.get(q.id) : null) : QUIZ_VALUE[k](q)),
@@ -730,6 +740,12 @@ export class QuizAdmin {
       ${b("close", "Close", nClose, "lock")}
       ${b("duration", "Set timing…", nDur, "stopwatch")}
       <details class="menu menu-right"><summary class="btn btn-small" data-icon="ellipsis">More</summary><div class="menu-list">
+        ${m("duplicate","Duplicate",count("merge"),"copy")}
+        ${sel.length>1?m("merge","Merge quizzes…",count("merge") === sel.length ? sel.length : 0,"copy"):""}
+        ${m("exportJson","Download JSON",count("exportJson") === sel.length ? sel.length : 0,"copy")}
+        ${m("exportExcel","Download Excel",count("exportExcel") === sel.length ? sel.length : 0,"copy")}
+        ${m("exportPdf","Print / PDF · questions",count("exportPdf") === sel.length ? sel.length : 0,"copy")}
+        ${m("exportPdfKey","Print / PDF · answers",count("exportPdf") === sel.length ? sel.length : 0,"copy")}
         ${m("archive", "Archive", nArch, "box-archive")}
         ${m("unarchive", "Unarchive", nUnarch, "box-open")}
         ${isAdmin() || nShare ? m("share", "Share with teachers…", nShare, "user-group") : ""}
@@ -742,9 +758,66 @@ export class QuizAdmin {
   // ------------------------------------------------------------ bulk actions
 
   /** Applies one action to the selected quizzes the user may change; the rest are left as they are. */
+  async operate(action,items) {
+    if(this.processing)return;
+    const box=this.$("operation");
+    this.processing=true;
+    box.hidden=false;
+    const report=text=>{box.textContent=text;};
+    box.scrollIntoView({block:'nearest'});
+    const retry=jobs=>{
+      const button=document.createElement("button");
+      button.type="button";button.className="btn btn-small";button.textContent="Retry failed quizzes";
+      button.onclick=()=>this.operate(action,jobs);
+      box.append(button);
+    };
+    try{
+      const {done,failed}=await exportBanks(items,action,report);
+      const verb=action==="duplicate"?"copied as closed quizzes":action.startsWith("exportPdf")?"prepared for printing":"prepared for download";
+      report(done.length+" "+verb+" · "+failed.length+" failed");
+      if(failed.length){
+        const list=document.createElement("ul");
+        for(const {item,message} of failed){
+          const li=document.createElement("li");
+          li.textContent=(item.title||item.id)+" — "+message;list.append(li);
+        }
+        box.append(list);retry(failed.map(x=>x.item));
+      }
+      if(action==="duplicate"&&done.length){
+        done.forEach(x=>this.selected.delete(x.id));
+        this.renderSelection();
+        await reloadQuizzes().catch(()=>box.append(" Copies saved. Refresh the quiz list."));
+      }
+    }catch(error){
+      report("Could not prepare the output. "+friendlyError(error));
+      if(action!=="duplicate")retry(items);
+    }finally{this.processing=false;}
+  }
+
   async bulkAction(act) {
     const sel = this.selectedQuizzes();
     if (!sel.length) return;
+    if (act === "duplicate" || act.startsWith("export")) return this.operate(act,sel);
+    if (act === "merge") {
+      if (this.imp) return appNotice("Finish the current import first.", "warning");
+      const lessons = await exportBanks(sel,act,msg=>appNotice(msg,"info"));
+      if (!lessons) return;
+      const bank = new File([JSON.stringify({lessons})],"selected-quizzes.json",{type:"application/json"});
+      await this.readFiles([bank]);
+      this.imp.mode = sel.length > 1 ? "merge" : "separate";
+      if (this.imp.errors.length || this.imp.lessons.length !== sel.length) {
+        this.resetImport();
+        return appNotice("Some source questions could not be imported. Check the source banks before merging.","error");
+      }
+      this.imp.sourceIds = sel.map(q=>q.id);
+      this.imp.mergeTitle = sel.map(q=>q.title).join(" + ").slice(0,120);
+      this.imp.lessons.forEach((lesson,i)=>{lesson.sourceId=sel[i].id;});
+      this.renderImport();
+      const preview = this.$("preview");
+      preview.closest(".card").classList.remove("is-collapsed");
+      preview.scrollIntoView({block:"start"});
+      return appNotice("Review the questions, title and class before adding. Original quizzes are retained.","info");
+    }
     const need = { move: "move", open: "publish", close: "publish", duration: "edit", archive: "archive", unarchive: "archive", delete: "del", share: "share" }[act];
     const ok = sel.filter((q) => quizAccess(q)[need]);
     const notMine = sel.length - ok.length;
@@ -781,23 +854,28 @@ export class QuizAdmin {
       if (!list.length) { appNotice(arch ? "The selected quizzes are already archived." : "None of the selected quizzes is archived.", "info"); return; }
       const sure = await confirmDialog({ title: `${arch ? "Archive" : "Unarchive"} ${pluralize(list.length, "quiz", "quizzes")}?`, text: arch ? "They are closed and hidden from students. Student records are kept. You can unarchive them later." : "They come back closed; open them when students should see them.", okText: arch ? "Archive" : "Unarchive" });
       if (!sure) return;
-      await this.bulkUpdate(list, () => (arch ? { archived: true, active: false } : { archived: false }));
+      await this.bulkUpdate(list, (q) => arch ? archiveChange(q) : { archived: false });
       this.logBulk(arch ? "quiz_archived" : "quiz_unarchived", `${arch ? "Archived" : "Unarchived"} ${pluralize(list.length, "quiz", "quizzes")}`, list.map((q) => q.id));
       return this.bulkDone(`${arch ? "Archived" : "Unarchived"} ${pluralize(list.length, "quiz", "quizzes")}.${arch && !["archived", "all"].includes(this.filters.status) ? " Choose Status: Archived to see them." : ""}${skipNote}`);
     }
     if (act === "delete") {
       const res = await confirmDialog({
         title: `Delete ${pluralize(ok.length, "quiz", "quizzes")}?`,
-        text: `This cannot be undone. Their questions and answer keys are deleted; student records are kept.${skipNote}`,
+        text: deletionWarning(ok)+skipNote,
         okText: `Delete ${pluralize(ok.length, "quiz", "quizzes")}`, danger: true, check: `Yes, permanently delete ${pluralize(ok.length, "quiz", "quizzes")}`
       });
       if (!res) return;
-      this.logBulk("quiz_deleted", `Deleted ${pluralize(ok.length, "quiz", "quizzes")}`, ok.map((q) => q.id));
-      const size = isAdmin() ? 120 : 3; // 3 deletes per quiz
+      // Each exam can require seven deletes, including its access gates.
+      const size = isAdmin() ? 70 : 2;
       for (let i = 0; i < ok.length; i += size) {
         const batch = writeBatch(db);
-        ok.slice(i, i + size).forEach((q) => ["quizzes", "quizContent", "answerKeys"].forEach((c) => batch.delete(doc(db, c, q.id))));
+        const group = ok.slice(i, i + size);
+        for (const q of group) {
+          if (isExam(q) || q.assessmentType === "test") await clearExamData(q, { batch });
+          for (const c of ["quizzes", "quizContent", "answerKeys"]) batch.delete(doc(db, c, q.id));
+        }
         await batch.commit();
+        this.logBulk("quiz_deleted", `Deleted ${pluralize(group.length, "quiz", "quizzes")}`, group.map(q => q.id));
       }
       clearKeyCache();
       this.$("key").innerHTML = "";
@@ -913,10 +991,11 @@ export class QuizAdmin {
     const creator = creatorLabel(q);
     const owner = ownerLabel(q);
     const items = [
-      isExam(q) && (isAdmin() || a.edit || a.manageResults || a.view) ? `<button type="button" data-act="exam" data-id="${id}" data-icon="key">Exam settings…</button>` : "",
+      ...[["duplicate","Duplicate","merge"],["exportJson","Download JSON","exportJson"],["exportExcel","Download Excel","exportExcel"],["exportPdf","Print / PDF · questions","exportPdf"],["exportPdfKey","Print / PDF · answers","exportPdf"]].filter(([, ,grant])=>a[grant]).map(([action,label])=>`<button type="button" data-act="${action}" data-id="${id}">${label}</button>`),
+      (isExam(q) || q.assessmentType==="test") && (isAdmin() || a.keys || a.manageResults) ? `<button type="button" data-act="exam" data-id="${id}" data-icon="key">${q.assessmentType==="test" ? "Test key" : "Exam settings"}…</button>` : "",
       a.move ? `<button type="button" data-act="move" data-id="${id}" data-icon="folder-open">Move to tab…</button>` : "",
       a.share ? `<button type="button" data-act="share" data-id="${id}" data-icon="user-group">Share…</button>` : "",
-      (isAdmin() || a.full || a.edit || a.view) ? `<button type="button" data-act="key" data-id="${id}">View answer key</button>` : "",
+      canPresent(a) ? `<button type="button" data-act="key" data-id="${id}">View answer key</button>` : "",
       !isAdmin() && !a.full && a.viewResults ? `<button type="button" data-act="results" data-id="${id}" data-icon="table-list">Results</button>` : "",
       a.archive ? `<button type="button" data-act="${q.archived ? "unarchive" : "archive"}" data-id="${id}">${q.archived ? "Unarchive" : "Archive"}</button>` : "",
       a.del ? `<button type="button" data-act="delete" data-id="${id}" class="danger">Delete…</button>` : ""
@@ -944,7 +1023,7 @@ export class QuizAdmin {
         <td class="actions-cell">
           ${q.archived || !a.publish || (!os.openForMe && !canOpen(q)) ? "" : `<button type="button" class="btn btn-small" data-act="toggle" data-id="${id}">${os.openForMe ? "Close" : "Open"}</button>`}
           ${a.edit ? `<button type="button" class="btn btn-small" data-act="edit" data-id="${id}">Edit</button>` : ""}
-          <button type="button" class="btn btn-small btn-live" data-act="live" data-id="${id}" data-icon="chalkboard-user" title="Live Classroom Mode: present this quiz to the class" aria-label="Live Classroom Mode for ${escapeHtml(q.title)}">Live</button>
+          ${canPresent(a) ? `<button type="button" class="btn btn-small btn-live" data-act="live" data-id="${id}" data-icon="chalkboard-user" title="Live Classroom Mode: present this quiz to the class" aria-label="Live Classroom Mode for ${escapeHtml(q.title)}">Live</button>` : ""}
           ${items.length ? `<details class="menu menu-right">
             <summary class="btn btn-small" aria-label="More actions">⋯</summary>
             <div class="menu-list">${items.join("")}</div>
@@ -960,6 +1039,7 @@ export class QuizAdmin {
     const quiz = teacher.quizzes.get(btn.dataset.id);
     if (!quiz) return;
     const act = btn.dataset.act;
+    if (act==="duplicate" || act.startsWith("export")) return this.operate(act,[quiz]);
     if (act === "live") { this.run(() => openClassroom(quiz)); return; }
     if (act === "exam") { this.run(() => openExamSettings(quiz, { onChanged: () => this.renderList() })); return; }
     const a = quizAccess(quiz);
@@ -981,7 +1061,7 @@ export class QuizAdmin {
           text: "It is hidden from students. You can unarchive it later.",
           okText: "Archive quiz"
         });
-        if (ok) { await this.setStatus(quiz, { archived: true, active: false }, `"${quiz.title}" was archived. Choose Status: Archived to see it.`); log("quiz_archived", `Archived quiz "${quiz.title}"`); }
+        if (ok) { await this.setStatus(quiz, archiveChange(quiz), `"${quiz.title}" was archived. Choose Status: Archived to see it.`); log("quiz_archived", `Archived quiz "${quiz.title}"`); }
       } else if (act === "unarchive") { await this.setStatus(quiz, { archived: false }, `"${quiz.title}" was unarchived. It is closed; press Open when students should see it.`); log("quiz_unarchived", `Unarchived quiz "${quiz.title}"`); }
       else if (act === "edit") await this.editQuiz(quiz);
       else if (act === "move") await this.moveDialog([quiz.id]);
@@ -1018,8 +1098,12 @@ export class QuizAdmin {
     const durationChanged = values.durationMin !== quizDuration(quiz);
     const meta = { title: values.title, description: values.description, passPercent: values.passPercent, durationMin: values.durationMin,
       minTimeMin: values.minTimeMin, minQuestionSec: values.minQuestionSec, ...updateStamp() };
+    if (a.randomization) Object.assign(meta,{shuffleQuestions:values.shuffleQuestions,shuffleOptions:values.shuffleOptions});
+    if (a.marks) meta.markPolicy = values.markPolicy;
+    if (a.selection) meta.selection = values.selection;
+    if (a.keys) meta.testKey = values.testKey;
     const typeChanged = values.assessmentType !== (quiz.assessmentType || "normal");
-    if (typeChanged) meta.assessmentType = values.assessmentType;
+    if (typeChanged && a.assessment) meta.assessmentType = values.assessmentType;
     if (!lockClasses) Object.assign(meta, { grade: values.grade, sections: values.sections });
     // A new grade: the old grade's open sections no longer apply, so the quiz closes.
     if (!lockClasses && values.grade !== (quiz.grade || "") && quiz.active) Object.assign(meta, { active: false, openSections: [] });
@@ -1035,6 +1119,7 @@ export class QuizAdmin {
     const batch = writeBatch(db);
     batch.update(doc(db, "quizzes", quiz.id), meta);
     batch.set(doc(db, "answerKeys", quiz.id), keyChanges, { merge: true });
+    appNotice("Saving quiz…");
     await batch.commit();
     clearKeyCache();
     Object.assign(quiz, meta, { updatedAt: new Date() });
@@ -1044,7 +1129,7 @@ export class QuizAdmin {
     if (gradeChanged && !lockClasses) notes.push("Only students of the chosen grade and sections see it.");
     if (passChanged) notes.push("Existing results now show Needs regrading so the new pass mark can be applied.");
     if (durationChanged) notes.push(values.durationMin ? `Time limit: ${durationLabel(values.durationMin, { long: true })} for attempts started from now on.` : "No time limit for attempts started from now on.");
-    if (typeChanged) notes.push(values.assessmentType === "examination" ? "It is now an examination: set its access codes under ⋯ → Exam settings." : "It is now a normal quiz.");
+    if (typeChanged) notes.push(values.assessmentType === "examination" ? "It is now an examination: set its access codes under ⋯ → Exam settings." : values.assessmentType==="test" ? "Configure its key under Test key." : "It is now a normal quiz.");
     appNotice(`Saved "${values.title}". ${notes.join(" ")}`.trim(), "success");
     await reloadQuizzes();
   }
@@ -1052,15 +1137,14 @@ export class QuizAdmin {
   async deleteQuiz(quiz) {
     const res = await confirmDialog({
       title: `Delete "${quiz.title}"?`,
-      text: "This cannot be undone. Student records are kept.",
+      text: deletionWarning([quiz]),
       okText: "Delete quiz",
       danger: true,
       check: "Yes, permanently delete this quiz"
     });
     if (!res) return;
-    // An examination's codes go first (the rules check them against the quiz).
-    if (isExam(quiz)) await clearExamData(quiz).catch((err) => console.warn("Could not remove the exam codes", err));
     const batch = writeBatch(db);
+    if (isExam(quiz) || quiz.assessmentType === "test") await clearExamData(quiz, { batch });
     ["quizzes", "quizContent", "answerKeys"].forEach((c) => batch.delete(doc(db, c, quiz.id)));
     await batch.commit();
     logActivity("quiz_deleted", `Deleted quiz "${quiz.title}"${quiz.ownerId !== session.teacherId ? ` (owner: ${ownerLabel(quiz)})` : ""}`, quiz.id, { visibleTo: audienceFor(quiz), resourceType: "quiz", resourceId: quiz.id, resourceName: quiz.title });
@@ -1136,6 +1220,7 @@ export class QuizAdmin {
   }
 
   renderImport() {
+    if (this.imp?.saving) return;
     const imp = this.imp;
     const grades = myGrades(teacher.settings);
     // New quizzes go to the selected tab unless the teacher picks another one here.
@@ -1205,7 +1290,7 @@ export class QuizAdmin {
       </div>
       <div class="field">
         <label for="impCollision">If a quiz with the same ID already exists</label>
-        <select id="impCollision" data-imp="collision">
+        <select id="impCollision" data-imp="collision" ${imp.sourceIds?"disabled":""}>
           <option value="keep" ${imp.onCollision === "keep" ? "selected" : ""}>Keep both: save the new one under a new ID (recommended)</option>
           <option value="replace" ${imp.onCollision === "replace" ? "selected" : ""}>Replace the existing quiz (same ID, new questions)</option>
         </select>
@@ -1314,7 +1399,7 @@ export class QuizAdmin {
       const existing = teacher.quizzes.get(base);
       let id = base;
       let action = "new";
-      if (existing && imp.onCollision === "replace" && !used.has(base) && quizAccess(existing).questions) {
+      if (!imp.sourceIds && existing && imp.onCollision === "replace" && !used.has(base) && quizAccess(existing).questions) {
         action = "replace";
       } else if (existing || used.has(base)) {
         let n = 2;
@@ -1358,6 +1443,14 @@ export class QuizAdmin {
         </table>
         </div>`;
     }
+    if (this.imp.sourceIds) {
+      html += quizzes.map(({quiz}) => `<details><summary>Preview · ${escapeHtml(quiz.title)}</summary><ol>${quiz.questions.map(q=>`<li>${escapeHtml(q.text)} · ${q.marks} marks<br>${escapeHtml((q.options||[]).map(o=>o.text).join(" / "))}<br><b>Answer</b> ${escapeHtml(q.acceptedAnswers?.join(" / ") || q.options?.find(o=>o.id===q.correctOptionId)?.text || "")}</li>`).join("")}</ol></details>`).join("");
+    }
+    if (this.imp.sourceIds && this.imp.mode==="merge" && !problems.length) {
+      const sources = this.imp.lessons.filter(l=>l.include).map(l=>teacher.quizzes.get(l.sourceId));
+      if (!warnings.length && sources.every(q=>q && quizAccess(q).del && !q.active && !isExam(q) && q.assessmentType!=="test"))
+        html += '<label class="check"><input type="checkbox" data-cleanup> Ask to delete closed originals after saving the merge</label>';
+    }
     const n = quizzes.length;
     const newCount = quizzes.filter((p) => p.action !== "replace").length;
     if (newCount) html += `<p class="small muted">${newCount === n ? (this.imp.categoryId ? "These quizzes go" : "These quizzes are added") : `The ${pluralize(newCount, "new quiz", "new quizzes")} ${this.imp.categoryId ? (newCount === 1 ? "goes" : "go") : (newCount === 1 ? "is added" : "are added")}`} ${this.imp.categoryId ? ` to the <b>${escapeHtml(categoryName(this.imp.categoryId, teacher.categories))}</b> tab` : " in no tab (they show under All quizzes)"}.</p>`;
@@ -1371,7 +1464,6 @@ export class QuizAdmin {
     const btn = this.$("preview").querySelector('[data-imp="add"]');
     btn.disabled = true;
     btn.textContent = "Checking…";
-    let saved = 0;
     try {
       // Re-read the quiz list so ids are checked against the latest data.
       const before = this.plan().quizzes.map((p) => `${p.id}:${p.action}`).join();
@@ -1388,24 +1480,54 @@ export class QuizAdmin {
         const ok = await confirmDialog({ title: "Replace existing quizzes?", text: `${names} will get new questions. Student records are kept.`, okText: "Replace", danger: true });
         if (!ok) { this.renderPlan(); return; }
       }
-      btn.textContent = "Saving…";
-      const importedAt = Timestamp.now(); // shared by the list doc and the answer key: identifies this key version
-      for (let i = 0; i < quizzes.length; i += QUIZZES_PER_BATCH) {
-        const chunk = quizzes.slice(i, i + QUIZZES_PER_BATCH);
-        const batch = writeBatch(db);
-        chunk.forEach(({ quiz, id, existing, action, durationMin }) => {
+      this.imp.cleanup = !!this.$("preview").querySelector("[data-cleanup]:checked");
+      if (this.imp.sourceIds) this.imp.sourceIds = this.imp.lessons.filter(l=>l.include).map(l=>l.sourceId);
+      await this.saveImport(quizzes, Timestamp.now());
+    } catch (err) {
+      appNotice(friendlyError(err), "error");
+      if (this.imp) this.renderPlan();
+    }
+  }
+
+  async saveImport(items, importedAt, previous = 0) {
+    const preview = this.$("preview");
+    this.imp.saving = true;
+    this.$("file").disabled = true;
+    preview.innerHTML = '<p role="status">Saving quizzes…</p>';
+    const status = preview.firstElementChild;
+    const total = previous + items.length;
+    const { saved, failed } = await importQueue(items, (item) =>
+        runTransaction(db, async (batch) => {
+          const { quiz, id, existing, action, durationMin } = item;
+          const current = await batch.get(doc(db, "quizzes", id));
+          if (current.data()?.importedAt?.isEqual(importedAt)) return;
+          const latest = current.data() || {};
+          if (Array.isArray(latest.questions)) {
+            latest.questionCount ??= latest.questions.length;
+            latest.legacyInline=true;
+            delete latest.questions;
+          }
+          if (action === "replace" ? !current.exists() ||
+              JSON.stringify(Object.entries(latest).sort()) !== JSON.stringify(Object.entries(existing).filter(([k]) => k !== "id").sort())
+              : current.exists()) throw new Error("Quiz changed since preview. Review the files again.");
           const replacing = action === "replace";
           const acc = replacing ? quizAccess(existing) : null;
+          if (existing?.selection && replacing) {
+            const limit=quiz.questions.length, selection=existing.selection;
+            if (selection.start-1+selection.count>limit || selection.positions?.some(n=>n>limit))
+              throw new Error("The new bank is too short for the saved question selection. Edit the selection first.");
+          }
           // Ownership: new quizzes belong to whoever adds them; a replaced quiz keeps its owner,
           // creator and sharing (and, for shared editors, its class, status and archive state).
           const owner = replacing && existing.ownerId
-            ? { ownerId: existing.ownerId, ownerRole: existing.ownerRole || "admin", ownerName: existing.ownerName || "" }
+            ? { ownerId: existing.ownerId, ownerRole: existing.ownerRole || (existing.ownerId===session.teacherId && isAdmin()?"admin":"teacher"), ownerName: existing.ownerName || "" }
             : { ownerId: session.teacherId, ownerRole: isAdmin() ? "admin" : "teacher", ownerName: session.name || (isAdmin() ? "Admin" : session.username) };
-          const keep = replacing ? Object.fromEntries(["creatorId", "creatorName", "shares", "sharedWith", "lastShareTarget", "previousOwner", "portalVisibility", "firstOpenedAt", "openedSections"]
+          const keep = replacing ? Object.fromEntries(["assessmentType", "testKey", "selection", "sourceQuizIds", "examFrom", "examUntil", "minTimeMin", "minQuestionSec", "shuffleQuestions", "shuffleOptions", "markPolicy", "creatorId", "creatorName", "shares", "sharedWith", "lastShareTarget", "previousOwner", "portalVisibility", "firstOpenedAt", "openedSections"]
             .filter((k) => existing[k] !== undefined).map((k) => [k, existing[k]])) : { creatorId: session.teacherId, creatorName: owner.ownerName };
           const lockClasses = replacing && !isAdmin() && !acc.full && !acc.own;
           batch.set(doc(db, "quizzes", id), {
             ...toQuizMeta(quiz),
+            ...(this.imp.sourceIds ? {sourceQuizIds:this.imp.sourceIds} : {}),
             ...owner,
             ...keep,
             sections: lockClasses ? (existing.sections || []) : (quiz.sections || []),
@@ -1425,27 +1547,43 @@ export class QuizAdmin {
           });
           batch.set(doc(db, "quizContent", id), toQuizContent(quiz));
           batch.set(doc(db, "answerKeys", id), { ...toAnswerKey(quiz), importedAt, source: quiz.source || "" });
+        }), (ok, bad) => {
+          status.textContent = (previous + ok + bad) + " of " + total + " checked · " + (previous + ok) + " saved · " + bad + " failed";
         });
-        await batch.commit();
-        saved += chunk.length;
-      }
-      clearKeyCache();
-      const names = quizzes.map((p) => p.quiz.title);
-      const tabForLog = teacher.categories.find((c) => c.id === this.imp.categoryId);
-      logActivity("quiz_created", `Added ${pluralize(saved, "quiz", "quizzes")}${tabForLog ? ` to the tab "${tabForLog.name}"` : ""}: ${names.join(", ")}`.slice(0, 300), quizzes.map((p) => p.id).join(",").slice(0, 200),
-        { visibleTo: tabForLog ? audienceFor(tabForLog, "tab") : [session.teacherId], resourceType: "quiz", resourceId: quizzes.length === 1 ? quizzes[0].id : "", resourceName: quizzes.length === 1 ? names[0] : `${quizzes.length} quizzes` });
-      const opened = this.imp.open;
-      const tabName = this.imp.categoryId ? categoryName(this.imp.categoryId, teacher.categories) : "none (under All quizzes)";
-      this.resetImport();
-      await reloadQuizzes();
-      appNotice(`Added ${pluralize(saved, "quiz", "quizzes")}: ${names.join(", ")}. Tab: ${tabName}.${opened ? "" : " Press Open to show it to students."}`, "success");
-    } catch (err) {
-      console.error(err);
-      const partial = saved ? ` ${pluralize(saved, "quiz was", "quizzes were")} saved before the error; the rest were not.` : " Nothing was saved.";
-      appNotice(`Adding quizzes failed. ${friendlyError(err)}${partial}`, "error");
-      if (saved) await reloadQuizzes().catch(() => {});
-      if (this.imp) this.renderPlan();
+    this.$("file").disabled = false;
+    clearKeyCache();
+    for (const { id, quiz } of saved) {
+      await logActivity(quiz.merged ? "quiz_merged" : "quiz_created", (quiz.merged ? "Merged " : "Imported ") + quiz.title, id, {
+        visibleTo: [session.teacherId], resourceType: "quiz", resourceId: id, resourceName: quiz.title
+      });
     }
+    if (failed.length) {
+      const list = document.createElement("ul");
+      for (const { item, error } of failed) {
+        const li = document.createElement("li");
+        li.textContent = item.quiz.title + " (" + item.id + ") — " + (error.code || "") + " " + (error.code ? friendlyError(error) : error.message);
+        list.append(li);
+      }
+      preview.append(list);
+      preview.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-primary">Retry failed quizzes</button> <button type="button" class="btn" data-imp="cancel">Done</button>');
+      preview.querySelector("button").onclick = () => this.saveImport(failed.map(f => f.item), importedAt, previous + saved.length);
+    } else {
+      const cleanup = this.imp.cleanup ? this.imp.sourceIds : [];
+      const opened = this.imp.open;
+      this.resetImport();
+      appNotice("Saved " + total + " quizzes." + (opened ? "" : " Check their open status before sharing."), "success");
+      for (const id of cleanup) {
+        const q=teacher.quizzes.get(id);
+        if (!q || q.active || !quizAccess(q).del || isExam(q) || q.assessmentType==="test") continue;
+        if (q.firstOpenedAt || q.openedSections?.length || await countAttempts("active",{quizId:id}).catch(()=>null)!==0) {
+          appNotice("Kept "+q.title+" to protect attempt history. Review it before archiving.","warning");
+          continue;
+        }
+        try { await this.deleteQuiz(q); }
+        catch { appNotice("The merge was saved. Could not remove "+q.title+".","warning"); }
+      }
+    }
+    await reloadQuizzes().catch(() => appNotice("Refresh the quiz list to see saved changes.", "warning"));
   }
 }
 
@@ -1483,26 +1621,52 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
       </div>
       <div class="me-grid">
         <section class="me-col">
-          <h3 class="me-title">Details</h3>
+          <h3 class="me-title">Quiz details</h3>
           <div class="field"><label for="eqName">Title</label><input type="text" id="eqName" maxlength="120" required></div>
-          <div class="field"><label for="eqType">Type</label><select id="eqType">
-            <option value="normal">Normal quiz</option>
+          <div class="field"><label for="eqType">Assessment type</label><select id="eqType">
+            <option value="normal">Normal practice quiz</option>
+            <option value="test">Test</option>
             <option value="examination"${Array.isArray(quiz.questions) ? " disabled" : ""}>Examination</option>
           </select></div>
           ${lockClasses ? `<div class="field"><span class="label">Grade and sections</span><p>${gradeLabel(quiz.grade)} · ${sectionsLabel(quiz)}</p></div>` : `<div class="field"><label for="eqGrade">Grade</label>
             <select id="eqGrade">${grades.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join("")}${quiz.grade ? "" : '<option value="">Any grade (older quiz)</option>'}</select></div>
           <div class="field"><span class="label">Sections</span><div class="class-secs" id="eqSecs"></div></div>`}
-          <div class="field"><label for="eqDesc">Note for students</label><textarea id="eqDesc" rows="3" maxlength="500" placeholder="Optional"></textarea></div>
+          <div class="field"><label for="eqDesc">Note for students</label><textarea id="eqDesc" rows="3" placeholder="Optional"></textarea></div>
         </section>
         <section class="me-col">
-          <h3 class="me-title">Timing and marks</h3>
+          <h3 class="me-title">Questions</h3>
+          <div class="bank-stats"><div>Question bank<strong id="bankSize"></strong></div><div>Per student<strong id="drawSize"></strong></div></div>
+          <div class="field"><label for="drawMode">Selection method</label>
+            <select id="drawMode"><option value="all">All questions</option><option value="first">First questions</option><option value="range">Question range</option><option value="random">Random for each student</option><option value="manual">Choose question numbers</option></select>
+          </div>
+          <div class="draw-fields">
+            <div class="field" hidden><label for="selectStart">Start at</label><input id="selectStart" type="number" min="1"></div>
+            <div class="field" hidden><label for="selectCount">Questions per student</label><input id="selectCount" type="number" min="1"></div>
+            <div class="field" hidden><label for="selectPositions">Question numbers</label><input id="selectPositions" placeholder="1, 4, 7"></div>
+          </div>
+          <p id="drawHint" class="small muted" aria-live="polite"></p>
+          <div class="draw-order">
+          <label class="check"><input id="shuffleQuestions" type="checkbox" ${quiz.shuffleQuestions !== false ? "checked" : ""}> Shuffle questions</label>
+          <label class="check"><input id="shuffleOptions" type="checkbox" ${quiz.shuffleOptions !== false ? "checked" : ""}> Shuffle answer options</label>
+          </div>
+        </section>
+        <section class="me-col"><h3 class="me-title">Timing and access</h3>
           <div class="field"><label for="eqDuration">Test duration</label>${durationFieldHtml("eqDuration", quizDuration(quiz))}</div>
           ${minTimeFieldsHtml(quiz)}
+          <label class="check"><input type="checkbox" id="testKey" ${quiz.testKey?"checked":""}> Require key for Test (school requirements take priority)</label>
+          <p id="accessHint" class="small muted"></p>
+        </section>
+        <section class="me-col"><h3 class="me-title">Marks and evaluation</h3>
           <div class="field me-pass"><label for="eqPass">Pass mark (%)</label><input type="number" id="eqPass" min="1" max="100" placeholder="School default (${escapeHtml(defaultPass)}%)"></div>
+          <details class="mark-settings"><summary>Grace marks and activity penalties</summary>
+            <p class="small">Applies to new attempts. Grading starts from the raw score.</p>
+            ${[["hidden","Count hidden tabs"],["fullscreen","Count fullscreen exits"],["negative","Allow negative scores"]].map(([k,label]) => `<label class="check"><input type="checkbox" data-policy="${k}" ${quiz.markPolicy?.[k] ? "checked" : ""}> ${label}</label>`).join("")}
+            ${[["grace","Grace marks"],["free","Allowed incidents"],["first","First deduction"],["repeat","Each additional incident"],["cap","Maximum deduction"]].map(([k,label]) => `<label class="field">${label}<input type="number" data-policy="${k}" min="0" max="10000" step="${k==="free"?1:0.01}" required value="${Number(quiz.markPolicy?.[k]) || 0}"></label>`).join("")}
+          </details>
         </section>
       </div>
-      <p class="small error-text" data-err></p>
-      <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+      <p class="small error-text" data-err role="alert"></p>
+      <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
     </form>`;
   const f = backdrop.querySelector("form");
   const q = (s) => backdrop.querySelector(s);
@@ -1526,13 +1690,63 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
     renderSecs();
   });
   q("#eqDesc").value = quiz.description || "";
-  q("#eqType").value = quiz.assessmentType === "examination" ? "examination" : "normal";
+  q("#eqType").value = quiz.assessmentType || "normal";
+  const access = quizAccess(quiz);
+  for (const [permission, selector] of Object.entries({
+    selection:"#selectStart,#selectCount,#selectPositions,#drawMode",
+    randomization:"#shuffleQuestions,#shuffleOptions", marks:"[data-policy]", keys:"#testKey", assessment:"#eqType"
+  })) if (!access[permission]) backdrop.querySelectorAll(selector).forEach(input=>{input.disabled=true;input.title="Ask the owner for permission";});
+  const panel=q(".mark-settings");
+  const policyInput=k=>q('[data-policy="'+k+'"]');
+  function policyGroup(title,label,enabled,keys,hint){
+    const group=document.createElement("fieldset");
+    group.innerHTML='<legend>'+title+'</legend><label class="check"><input type="checkbox"> '+label+'</label><div><p class="small muted">'+hint+'</p></div>';
+    const toggle=group.querySelector("input"),fields=group.querySelector("div");
+    toggle.checked=enabled;toggle.disabled=!access.marks;
+    panel.append(group);
+    for(const key of keys){
+      if(key==="first")fields.insertAdjacentHTML("beforeend","<h4>Deductions</h4>");
+      fields.append(policyInput(key).parentElement);
+    }
+    const apply=open=>fields.hidden=!open;
+    apply(enabled);
+    toggle.onchange=()=>reveal(fields,toggle.checked,apply);
+    return toggle;
+  }
+  const graceOn=policyGroup("Grace marks","Add marks to each score",Number(quiz.markPolicy?.grace)>0,["grace"],"Added before any deductions.");
+  const penaltyOn=policyGroup("Unusual activity","Apply automatic deductions",!!(quiz.markPolicy?.hidden||quiz.markPolicy?.fullscreen),["hidden","fullscreen","free","first","repeat","cap","negative"],"Select events to count. Events less than 1.5 seconds apart count once.");
+  const size=Number(quiz.questionCount)||0, selection=quiz.selection;
+  const mode=q("#drawMode"), countField=q("#selectCount"), startField=q("#selectStart"), manualField=q("#selectPositions");
+  mode.value=selection?.positions?"manual":selection?.random?"random":selection?.start>1?"range":selection?"first":"all";
+  startField.value=selection?.start||1;
+  countField.value=selection?.count||"";
+  countField.max=startField.max=size;
+  manualField.value=selection?.positions?.join(", ")||"";
+  q("#bankSize").textContent=size;
+  function refreshDraw(){
+    const method=mode.value, manual=method==="manual";
+    countField.parentElement.hidden=manual||method==="all";
+    startField.parentElement.hidden=method!=="range";
+    manualField.parentElement.hidden=!manual;
+    const number=method==="all"?size:manual?manualField.value.split(",").filter(x=>x.trim()).length:Number(countField.value);
+    q("#drawSize").textContent=number>0&&number<=size?number:"—";
+    q("#drawHint").textContent=!size?"This bank is empty. Add questions before assigning it.":(method==="random"?"Each student draws from the full bank without repeats. The draw stays fixed during the attempt. ":method==="range"?"Enter a starting position and the number of questions. ":manual?"Separate distinct question numbers with commas. ":"")+(method==="all"&&quiz.totalMarks?quiz.totalMarks+" marks in total.":"Total marks depend on the selected questions.");
+    const type=q("#eqType").value;
+    q("#testKey").parentElement.hidden=type!=="test";
+    q("#accessHint").textContent=type==="examination"?"Manage entry codes, dates and results in Exam settings.":type==="test"?"School requirements take priority. Manage the code under Test key.":"Open or close this quiz from the quiz list.";
+  }
+  refreshDraw();
+  let dirty=false;
+  const warn=e=>{if(dirty){e.preventDefault();e.returnValue="";}};
+  window.addEventListener("beforeunload",warn);
+  f.addEventListener("input",()=>{dirty=true;q("[data-err]").textContent="";refreshDraw();});
+  f.addEventListener("change",()=>{dirty=true;refreshDraw();});
   q("#eqPass").value = quiz.passPercent ?? "";
   bindDurationField(backdrop);
   document.body.appendChild(backdrop);
   q("#eqName").focus();
   return new Promise((resolve) => {
-    const done = (v) => { document.removeEventListener("keydown", onKey); backdrop.remove(); resolve(v); };
+    const done = (v) => { if (!v && dirty && !confirm("Discard your unsaved quiz changes?")) return; window.removeEventListener("beforeunload",warn); document.removeEventListener("keydown", onKey); backdrop.remove(); resolve(v); };
     const onKey = (e) => { if (e.key === "Escape") done(null); };
     document.addEventListener("keydown", onKey);
     backdrop.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("click", () => done(null)));
@@ -1550,7 +1764,30 @@ function editDialog(quiz, grades, defaultPass, { lockClasses = false } = {}) {
       const grade = lockClasses ? (quiz.grade || "") : q("#eqGrade").value;
       const sections = lockClasses ? (quiz.sections || []) : grade ? chosenSecs.filter((x) => mySections(teacher.settings, grade).includes(x)) : [];
       if (!lockClasses && !isAdmin() && (!grade || !sections.length)) { q("[data-err]").textContent = "Choose a grade and at least one of your sections."; return; }
-      done({ title, grade, sections, description: q("#eqDesc").value.trim(), passPercent: pass, durationMin, assessmentType: q("#eqType").value, ...mins });
+      const markPolicy = {...quiz.markPolicy};
+      for (const input of f.querySelectorAll("[data-policy]")) {
+        if(!access.marks || !(input.dataset.policy==='grace'?graceOn:penaltyOn).checked){markPolicy[input.dataset.policy]??=input.type==='checkbox'?false:0;continue;}
+        if (!input.checkValidity()) { input.closest("details").open = true; input.reportValidity(); return; }
+        markPolicy[input.dataset.policy] = input.type === "checkbox" ? input.checked : input.valueAsNumber;
+      }
+      if(!graceOn.checked)markPolicy.grace=0;
+      if(!penaltyOn.checked)markPolicy.hidden=markPolicy.fullscreen=false;
+      if(access.marks && penaltyOn.checked && !markPolicy.hidden && !markPolicy.fullscreen){panel.open=true;policyInput('hidden').focus();q('[data-err]').textContent='Select at least one activity to monitor.';return;}
+      if (access.marks && (markPolicy.hidden || markPolicy.fullscreen) && (!markPolicy.first || !markPolicy.cap)) {
+        panel.open=true;policyInput(markPolicy.first?'cap':'first').focus();
+        q("[data-err]").textContent = "Set a positive first deduction and maximum deduction."; return;
+      }
+      const random=mode.value==="random", manual=mode.value==="manual";
+      const positions=manual?manualField.value.split(",").map(v=>Number(v.trim())):null;
+      const start=mode.value==="range"?startField.valueAsNumber:1;
+      const count=mode.value==="all"||manual?0:countField.valueAsNumber;
+      if(!size || (manual && (positions.some(n=>!Number.isInteger(n)||n<1||n>size)||new Set(positions).size!==positions.length))){
+        q("[data-err]").textContent=size?"Enter distinct question numbers from 1 to "+size+".":"This bank is empty. Add questions first.";manualField.focus();return;
+      }
+      if(!manual && mode.value!=="all" && (!Number.isInteger(start)||start<1||!Number.isInteger(count)||count<1||start-1+count>size)){
+        q("[data-err]").textContent="Choose a whole number of questions within the bank of "+size+".";countField.focus();return;
+      }
+      done({ selection:positions ? {start:1,count:positions.length,random:false,positions} : count ? {start,count,random} : null, testKey:q("#testKey").checked, markPolicy, shuffleQuestions:q("#shuffleQuestions").checked, shuffleOptions:q("#shuffleOptions").checked, title, grade, sections, description: q("#eqDesc").value, passPercent: pass, durationMin, assessmentType: q("#eqType").value, ...mins });
     });
   });
 }

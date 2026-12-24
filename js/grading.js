@@ -1,3 +1,4 @@
+import { adjustScore } from "./adjustments.js";
 // Grading. Runs ONLY in the authenticated teacher dashboard: it needs the
 // answer key, which Firestore rules allow only the teacher to read.
 
@@ -16,6 +17,17 @@ export async function loadAnswerKey(quizId, { refresh = false } = {}) {
   const key = snap.exists() ? { id: snap.id, ...snap.data() } : null;
   keyCache.set(quizId, key);
   return key;
+}
+
+export async function attemptKey(attempt,current) {
+  if (!attempt.bankVersion) return current;
+  const id="version/"+attempt.bankVersion;
+  if (!keyCache.has(id)) {
+    const snap=await getDoc(doc(db,"attemptKeys",attempt.bankVersion));
+    if (!snap.exists() || snap.data().quizId!==attempt.quizId) throw new Error("Original question bank unavailable.");
+    keyCache.set(id,snap.data());
+  }
+  return {...current,questions:keyCache.get(id).questions};
 }
 
 export function clearKeyCache() { keyCache.clear(); }
@@ -104,9 +116,10 @@ export function gradeAttempt(attempt, key, overrides = {}, defaultPassPercent = 
   });
 
   const passPercent = Number(key?.passPercent) > 0 ? Number(key.passPercent) : defaultPassPercent;
-  const percentage = total > 0 ? round((obtained / total) * 100, 1) : 0;
+  const adjusted = adjustScore(obtained, attempt.markPolicy, attempt.events);
+  const percentage = total > 0 ? round((adjusted.obtainedMarks / total) * 100, 1) : 0;
   return {
-    obtainedMarks: round(obtained, 2),
+    ...adjusted,
     totalMarks: round(total, 2),
     percentage,
     correctCount,
@@ -162,14 +175,21 @@ export async function gradeAttempts(attempts, existingResults, defaultPassPercen
   const toWrite = [];
   for (const attempt of attempts) {
     if (attempt.status !== "submitted") continue;
-    const key = await loadAnswerKey(attempt.quizId);
+    let key;
+    try {
+      key=await attemptKey(attempt,await loadAnswerKey(attempt.quizId));
+    } catch(error) {
+      if(!["permission-denied","not-found"].includes(error.code) && error.message!=="Original question bank unavailable.")throw error;
+      skipped.push({attempt,reason:"The original answer key is unavailable. Existing marks have been kept."});
+      continue;
+    }
     if (!key) { skipped.push({ attempt, reason: "No answer key for this quiz. Import the question bank again." }); continue; }
     const overrides = existingResults.get(attempt.id)?.overrides || {};
     toWrite.push({ attempt, data: buildResultDoc(attempt, key, overrides, defaultPassPercent) });
   }
   // Firestore batches hold at most 500 writes; use smaller ones.
-  for (let i = 0; i < toWrite.length; i += 200) {
-    const chunk = toWrite.slice(i, i + 200);
+  for (let i = 0; i < toWrite.length; i += 2) {
+    const chunk = toWrite.slice(i, i + 2);
     const batch = writeBatch(db);
     chunk.forEach(({ attempt, data }) => batch.set(doc(db, "results", attempt.id), data));
     await batch.commit();

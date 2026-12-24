@@ -257,10 +257,15 @@ body.fs-locked #submitModal, body.fs-locked .obscure-cover { visibility: hidden;
 .st-tab.is-active { background: var(--primary-soft); color: var(--primary); }
 .st-tab i { font-size: 0.9rem; }
 .st-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: #fff; font-size: 0.72rem; display: inline-flex; align-items: center; justify-content: center; }
-@media (max-width: 560px) {
-  .st-tab { flex-direction: column; gap: 2px; min-height: 52px; font-size: 0.8rem; padding: 4px; }
-  .st-count { position: absolute; transform: translate(18px, -14px); }
-  .st-tab { position: relative; }
+.student-tabs .st-tab:focus-visible {outline:2px solid var(--primary);outline-offset:1px}
+#homeView .list-head p {margin:4px 0 0;line-height:1.5}
+#homeView .quiz-item-title {overflow-wrap:anywhere}
+@media (max-width: 760px) {
+  .student-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .st-tab {gap:6px;min-height:46px;font-size:.82rem;padding:5px;white-space:normal}
+  .st-tab:last-child:nth-child(3),.student-tabs:has(#practiceBtn[hidden]) a {grid-column:1/-1}
+  .student-actions {flex-wrap:wrap}
+  #homeView .list-head {flex-wrap:wrap;gap:6px}
 }
 .exam-item { border-left: 3px solid var(--primary); }
 .exam-item.is-done { border-left-color: var(--border-strong); }
@@ -272,3 +277,14 @@ body.fs-locked #submitModal, body.fs-locked .obscure-cover { visibility: hidden;
 .exam-ok { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin: 4px 0 12px; border-radius: var(--radius-sm); background: var(--success-soft); color: var(--success); font-weight: 600; }
 .exam-rules { margin: 0 0 8px; padding-left: 20px; color: var(--text-2); }
 .exam-rules li { margin: 4px 0; }
+
+#introDetails { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 9rem),1fr)); gap:1rem; padding:1rem; background:#f1f7ff; border-radius:12px; }
+#introDetails dd { margin: .2rem 0 0; font-weight:700; overflow-wrap:anywhere; }
+#introDetails dt { color:#405978; font-weight:500; }
+#introTitle { overflow-wrap:anywhere; }
+#introCard h2 { margin-top:1.25rem; }
+#introCard .rules-list { margin-bottom:0; }
+@media(max-width:520px){ #introDetails {grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;} }
+
+.student-note {margin-top:8px;max-height:8rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;color:var(--text-2)}
+#profileForm[aria-busy=true] {cursor:progress}

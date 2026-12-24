@@ -75,7 +75,6 @@ let fsWatchTimer = null;
 
 // ------------------------------------------------------------------ helpers
 
-const quizCacheKey = (quizId) => `cq_quiz_${quizId}`;
 
 function showOnly(section) {
   ["loading", "errorCard", "introCard", "questionScreen", "reviewScreen", "doneCard"]
@@ -157,6 +156,11 @@ async function handleLockedAttempt() {
     if (res.state === "mine" && res.attempt.status === "submitted") { finishSubmitted(res.attempt); return; }
     // Answers sent after the deadline are refused: submit what the server has.
     if (res.state === "mine" && state.deadlineMs && serverNow() >= state.deadlineMs) { autoSubmit(); return; }
+    if (res.state === "taken") {
+      stopMonitoring();
+      showError("Your access has expired or changed. Return to the portal to verify your details. Saved answers are kept.", false);
+      return;
+    }
     if (res.state === "none") {
       stopMonitoring();
       clearLocal();
@@ -241,7 +245,6 @@ async function init() {
   try {
     await ensureStudentAuth();
   } catch (err) {
-    if (active?.attemptId && tryOfflineResume(active)) return;
     showError(`Could not connect. ${friendlyError(err)}`);
     return;
   }
@@ -251,29 +254,8 @@ async function init() {
     else await startNewAttempt(pending);
   } catch (err) {
     console.error(err);
-    if (active?.attemptId && tryOfflineResume(active)) return;
     showError(`Could not load the quiz. ${friendlyError(err)}`);
   }
-}
-
-/** If the network is down after a refresh, continue from the local copy. */
-function tryOfflineResume(active) {
-  const local = storage.get(progressKey(active.attemptId));
-  const quiz = storage.get(quizCacheKey(active.quizId));
-  if (!local || !validQuiz(quiz) || !Array.isArray(local.order)) return false;
-  state.attemptId = active.attemptId;
-  state.student = local.student;
-  applyQuiz(quiz);
-  applyProgress({ order: local.order, optionOrder: local.optionOrder, answers: {}, currentIndex: 0 }, { ...local, updatedAt: Infinity });
-  if (local.timer?.limit) {
-    state.timeLimitMin = local.timer.limit;
-    state.deadlineMs = local.timer.deadlineMs || null;
-    state.offsetMs = local.timer.offsetMs || 0;
-  }
-  state.dirty = true;
-  showIntro(true);
-  showNotice(els.notice, "You are offline. You can keep answering; your answers will be sent when the internet is back.", "warning");
-  return true;
 }
 
 async function resumeAttempt(attemptId) {
@@ -282,7 +264,7 @@ async function resumeAttempt(attemptId) {
     storage.remove(ACTIVE_KEY);
     showError(res.state === "none"
       ? "This quiz attempt no longer exists. Please start again from the start page."
-      : "This quiz attempt belongs to another device.", false);
+      : "Verify your student details again in the portal. An attempt started on another device must be resumed there.", false);
     return;
   }
   const attempt = res.attempt;
@@ -306,7 +288,6 @@ async function resumeAttempt(attemptId) {
   if (!validQuiz(quiz)) { showError("This quiz has no questions. Please tell your teacher.", false); return; }
   quiz.id = attempt.quizId;
   applyQuiz(quiz);
-  storage.set(quizCacheKey(quiz.id), quiz);
   if (attempt.order.some((qid) => !state.questionsById.has(qid))) {
     showError("This quiz was changed by your teacher after you started. Please tell your teacher.", false);
     return;
@@ -390,7 +371,6 @@ async function startNewAttempt(pending) {
   const attempt = await createAttempt(attemptId, { quiz, student, order, optionOrder });
   storage.set(ACTIVE_KEY, { attemptId, quizId, quizTitle: quiz.title, studentName: student.name });
   storage.remove(PENDING_KEY);
-  storage.set(quizCacheKey(quizId), quiz);
   state.attemptId = attemptId;
   state.student = student;
   state.timeLimitMin = Number(attempt.timeLimitMin) || 0;
@@ -405,14 +385,18 @@ async function startNewAttempt(pending) {
 function showIntro(resuming) {
   document.title = state.quiz.title;
   els.introTitle.textContent = state.quiz.title;
+  const note=document.getElementById("studentNote");
+  note.textContent=state.quiz.description||"";
+  note.hidden=!note.textContent;
   const s = state.student || {};
   els.introDetails.innerHTML = [
-    ["Name", s.name], ["Roll number", s.roll], ["Grade", s.grade], ["Section", s.section],
+    ["Student", s.name + " · Roll " + s.roll], ["Grade", s.grade + " · " + s.section],
+    ...(state.quiz.subject ? [["Subject", state.quiz.subject]] : []),
     ["Questions", state.order.length], ["Total marks", state.quiz.totalMarks ?? "—"],
-    ...(state.timeLimitMin ? [["Time limit", durationLabel(state.timeLimitMin, { long: true })]] : []),
+    ["Time limit", state.timeLimitMin ? durationLabel(state.timeLimitMin, { long: true }) : "Untimed"],
     ...(state.minTimeMin ? [["Earliest submit", `After ${durationLabel(state.minTimeMin, { long: true })}`]] : []),
     ...(state.minQuestionSec ? [["Each question", `At least ${state.minQuestionSec} seconds`]] : [])
-  ].map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v ?? "")}</dd>`).join("");
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v ?? "")}</dd></div>`).join("");
   const timedNote = document.getElementById("timedRule");
   if (timedNote) timedNote.remove();
   if (state.timeLimitMin) {
@@ -862,7 +846,6 @@ function finishSubmitted(attempt) {
   els.timeUpModal.hidden = true;
   document.body.classList.remove("timed");
   clearLocal();
-  if (state.quiz?.id) storage.remove(quizCacheKey(state.quiz.id));
   els.submitModal.hidden = true;
   els.leaveModal.hidden = true;
   const when = formatDateTime(attempt.submittedAt);

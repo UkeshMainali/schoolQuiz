@@ -1,14 +1,9 @@
 # Exam Evaluation System (EES)
 
-A quiz website for school students, plus a teacher dashboard for quizzes and
-results. Built with plain **HTML, CSS and JavaScript** and **Firebase**
-(Firestore, Authentication). It runs on any static host, such as **Netlify**
-from a GitHub repository. It has no server code, no Cloud Functions and no
-frameworks. Firebase is loaded from Google's CDN (SDK version 12.19.0, set in
-`js/firebase.js`).
+**Spark release** — Start with [the deployment and staging guide](SPARK.md). This release uses Firebase Auth, Firestore, and a same-origin Netlify Function. Older setup notes below are historical.
 
-- **Students** type their name, roll number, grade and section once (it is remembered on the device), see the quizzes for their grade with a status for each, and take a quiz one question at a time. They need no account and no password.
-- **Students** now enter their roll number, grade and section. A registered student's name fills in by itself (and cannot be changed by the student); a new student types their name once and gets a permanent student ID.
+The student site and dashboard use HTML, CSS and JavaScript. Secure sessions, restricted bank exports, protected draws and attempt creation run on the server. The browser loads Firebase from Google's CDN through js/firebase.js. Personal codes follow school policy.
+
 - **The Admin** (one account) signs in to `dashboard.html` and can do everything: add teacher accounts, school settings, all quizzes and records, print, export, archive, back up, and edit students.
 - **Teachers** sign in with the username and password the Admin gave them. They see only the classes (grade + section) the Admin assigned to them, manage only their own quizzes, and ask the Admin for anything else (for example correcting a student's name).
 

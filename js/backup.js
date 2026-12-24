@@ -18,7 +18,7 @@
 
 import { Timestamp } from "./firebase.js";
 import { toCsv, toDate } from "./utilities.js";
-import { loadAnswerKey } from "./grading.js";
+import { attemptKey, loadAnswerKey } from "./grading.js";
 import { recordDetails } from "./print.js";
 import { studentsForBackup } from "./students.js";
 
@@ -26,14 +26,14 @@ export const BACKUP_FORMAT = "classroom-quiz-backup";
 export const BACKUP_VERSION = "2.1";
 const ID_RE = /^[^/]{1,1400}$/;
 
-function encode(value) {
+function encode(value, root = false) {
   if (value === null || value === undefined) return value ?? null;
   if (typeof value.toDate === "function" && typeof value.toMillis === "function") return { __timestamp: value.toDate().toISOString() };
   if (value instanceof Date) return { __timestamp: value.toISOString() };
-  if (Array.isArray(value)) return value.map(encode);
+  if (Array.isArray(value)) return value.map(item => encode(item));
   if (typeof value === "object") {
     const out = {};
-    for (const [k, v] of Object.entries(value)) if (k !== "id") out[k] = encode(v);
+    for (const [k, v] of Object.entries(value)) if (!root || k !== "id") out[k] = encode(v);
     return out;
   }
   return value;
@@ -62,7 +62,7 @@ export function buildBackup(records, source) {
     exportedAt: new Date().toISOString(),
     source,
     count: records.length,
-    records: records.map((r) => ({ id: r.id, attempt: encode(r.attempt), result: r.result ? encode(r.result) : null })),
+    records: records.map((r) => ({ id: r.id, attempt: encode(r.attempt,true), result: r.result ? encode(r.result,true) : null })),
     students: studentsForBackup(records.map((r) => r.attempt))
   }, null, 1);
 }
@@ -141,14 +141,14 @@ export async function detailedCsv(rows, { quizzes = new Map(), passPercent = 40 
   }
   const out = [[...summaryColumns, "Question no.", "Question ID", "Lesson", "Question", "Student's answer", "Correct answer",
     "Question result", "Marks awarded", "Maximum marks"]];
-  rows.forEach((r) => {
-    const { details } = recordDetails(r.attempt, r.result, keys.get(r.quizId), quizzes.get(r.quizId), passPercent);
+  for (const r of rows) {
+    const { details } = recordDetails(r.attempt, r.result, await attemptKey(r.attempt,keys.get(r.quizId)), quizzes.get(r.quizId), passPercent);
     const base = summaryCells(r);
-    if (!details.length) { out.push([...base, "", "", "", "", "", "", "", "", ""]); return; }
+    if (!details.length) { out.push([...base, "", "", "", "", "", "", "", "", ""]); continue; }
     details.forEach((d) => out.push([
       ...base, d.position, d.questionId, d.lessonTitle || "", d.text, d.givenDisplay, d.correctDisplay,
       { correct: "Correct", incorrect: "Incorrect", unanswered: "Unanswered" }[d.status] || "", d.marksAwarded, d.marks
     ]));
-  });
+  }
   return toCsv(out);
 }

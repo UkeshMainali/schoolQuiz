@@ -12,6 +12,34 @@ const kbd = (k) => `<kbd>${escapeHtml(k)}</kbd>`;
 const steps = (list) => `<ol>${list.map((s) => `<li>${s}</li>`).join("")}</ol>`;
 const bullets = (list) => `<ul>${list.map((s) => `<li>${s}</li>`).join("")}</ul>`;
 
+const updates = ["Student access and assessments", [
+  ["Student sign-in and results", steps([
+    "Choose grade, section and roll number. Confirm your name. Enter your personal code if the school requires one. A verified session normally lasts four hours. Starting a longer timed quiz can extend it through the allotted time plus five minutes. Return to the portal to verify again after expiry or a code change.",
+    "For a Test, enter its key when prompted. For an examination, choose Examinations, enter its own entry code if required and review the instructions. Begin starts the timer. Reopening the page requires an internet connection.",
+    "For Exam results, choose the examination and enter your personal code if prompted. A verified sign-in can supply that proof. Enter the separate result code when required. The entry code cannot unlock results. The school must have published a submitted attempt."
+  ])],
+  ["Upload, retry and merge quizzes", steps([
+    "On Quizzes, choose your JSON or Excel banks, review each lesson and its grade, and press Add. Each quiz saves separately. Keep this page open. Retry failed quizzes uses the original IDs and skips successful items.",
+    "Select existing quizzes and open More in the selection bar. Choose Merge quizzes, set the same grade, review the combined questions and warnings, and press Add. Duplicate saves a separate closed copy for each selected quiz. Copies have no student records, shares or access codes. Use Retry failed quizzes to repeat only failed items. Originals stay unless you separately confirm deletion of eligible closed sources. Attempts and results stay."
+  ])],
+  ["Question selection, timing and keys", bullets([
+    "In Edit, set the duration and earliest submission. The student sees the time limit and marks before Begin. Existing attempts keep their timer.",
+    "In Edit quiz, choose All questions, First questions, Question range, Random for each student or Choose question numbers. For positions 10 through 30, start at 10 and enter 21. For a draw of 25 from 200, choose Random for each student and enter 25. Each draw has no repeats and stays fixed after Begin. Shuffle questions and answer options separately.",
+    "Choose Normal practice quiz, Test or Examination. Configure a Test key or open Exam settings for an examination. Generate a code and check availability before opening the assessment."
+  ])],
+  ["Export permissions and presets", steps([
+    "Select quizzes and choose More. JSON can be imported again. Excel includes answers. For a PDF choose questions or answers, then Save as PDF in the print dialog. Each selected quiz requires the relevant permission.",
+    "In Share, choose a preset and customise individual permissions. Check selection, shuffle, assessment type, exam key and marking permissions separately. These controls also require editing rights. Manage permission presets lets authorised users save, duplicate, rename or delete templates. Assignments are copies. Editing a template leaves existing shares alone."
+  ])],
+  ["Grace marks and activity penalties", bullets([
+    "In Edit, expand Grace marks and activity penalties. Enable grace marks or automatic deductions, select activities and set the allowed incidents, first deduction, additional deduction and cap. Set the additional deduction to zero for a one-time penalty. Negative scores require an explicit choice.",
+    "Only selected hidden-tab and fullscreen events count. Events within 1.5 seconds are grouped. Ordinary window blur is excluded. Browsers can miss incidents or report accidental ones. Review the activity log before publication. The latest 200 events are retained.",
+    "New attempts keep the policy at start. Grading calculates the final score from raw marks plus grace minus the capped penalty. Regrading starts from raw marks again. Admins can expand the score history on the result page to review up to 50 recent changes recorded after the history function was enabled."
+  ])],
+  ["Live Classroom practice", bullets([
+    "Filter the classroom picker by grade, section, type and open status. Students use Live Classroom on their portal for authorised open practice quizzes. Practice shows answers without recording an attempt."
+  ])]
+]];
 const TEACHER = [
   ["Getting started", [
     ["How to sign in", steps([
@@ -182,6 +210,15 @@ const TEACHER = [
 ];
 
 const ADMIN = [
+  ["School access controls", [
+    ["Manage student codes and practice", steps([
+      "Open More → Student results portal. Create personal codes for a class or one student and hand them out privately. New code replaces a code. Set expiry limits the code in days. Disable suspends it. Enable restores it. Remove revokes it. Republish affected results after replacing a code.",
+      "Expand Student sign-in codes. Choose the school default, then override a grade or section. Section wins over grade, then school. Optional sign-in only checks identification details. Results still require a personal code.",
+      "Require Test keys school-wide if needed. The two examination exemptions apply across the school. Leave them off to require separate entry and result codes. Save and publish applies the policy and refreshes summaries.",
+      "Under Student Live Classroom, enable practice, tick the permitted classes and choose individual quizzes or all open normal quizzes. Practice reveals the answer key. Exclude graded work.",
+      "In Share → Manage permission presets, select teachers and save managers to let them maintain their own templates. Sharing limits still apply."
+    ])]
+  ]],
   ["Getting started", [
     ["The Admin dashboard", bullets([
       "<b>Overview</b> starts with what needs attention (tests to grade, students taking a quiz now, teacher requests), then key figures, a card per grade with each section's students, tests and grading, recent submissions, quizzes and activity.",
@@ -230,7 +267,7 @@ const ADMIN = [
       "<b>Sharing → Teacher workspaces</b> lists each teacher's tabs and quizzes, with created and changed dates. Open, share or change them without signing in as the teacher.",
       "<b>Sharing → Access management</b> lists who can use what, with filters for teacher and type. Change or remove access with <b>Share…</b>.",
       "<b>Transfer ownership…</b> moves a teacher's tabs and quizzes to you or another teacher. Deleting a teacher asks whom to transfer to first. The creator is kept.",
-      "Only you can give a teacher the <b>Share access</b> permission."
+      "Admin can share any quiz without changing its owner. A teacher keeps full control of their own quizzes in any tab. Only Admin can grant <b>Share access</b>."
     ])],
     ["Student results portal", steps([
       "Open <b>Student results portal</b>. Choose what students may see and which tabs and quizzes count.",
@@ -405,7 +442,7 @@ export class HelpView {
 
   render() {
     this.rendered = true;
-    const guide = isAdmin() ? ADMIN : TEACHER;
+    const guide = [updates, ...(isAdmin() ? ADMIN : TEACHER)];
     const go = GO_KEYS.filter((g) => isAdmin() || !g.admin);
     const sugg = SUGGESTIONS[isAdmin() ? "admin" : "teacher"];
     this.el.innerHTML = `

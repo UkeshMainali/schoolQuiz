@@ -8,7 +8,7 @@
 // under the old settings, and this page publishes them again at once.
 // See portalCore.js for how the portal stays private.
 
-import { db, doc, setDoc, writeBatch, serverTimestamp } from "./firebase.js";
+import { db, doc, setDoc, updateDoc, writeBatch, serverTimestamp } from "./firebase.js";
 import { session } from "./roles.js";
 import { teacher, appNotice, onTeacherChange } from "./teacherState.js";
 import { allStudents, directory } from "./students.js";
@@ -19,7 +19,7 @@ import {
 } from "./portalCore.js";
 import { publishAll } from "./portalPublish.js";
 import { categoryName, updateStamp } from "./quizCategories.js";
-import { escapeHtml, friendlyError, pluralize, formatDateTime, skeleton, confirmDialog, sectionsFor } from "./utilities.js";
+import { escapeHtml, friendlyError, pluralize, formatDateTime, skeleton, confirmDialog, inputDialog, sectionsFor } from "./utilities.js";
 
 export class PortalAdmin {
   constructor(container) {
@@ -60,8 +60,31 @@ export class PortalAdmin {
 
   render() {
     const d = this.draft;
-    const withCodes = this.keys.size;
+    const scope = (k,label,global=false) => {
+      const options = global ? [] : [["","Inherit"]];
+      options.push(["true","Required"],["false","Optional"]);
+      const value = String(d.login?.[k] ?? (global ? false : ""));
+      return `<label class="field">${escapeHtml(label)}<select data-login="${escapeHtml(k)}">${options.map(([v,name]) => `<option value="${v}" ${value === v ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
+    };
     this.el.innerHTML = `
+      <details class="card policy-card">
+        <summary><b>Student sign-in codes</b></summary>
+        <p>Use the personal codes below for sign-in. Sections override grades. Grades inherit the school setting. Results always require a personal code.</p>
+        <label class="check"><input type="checkbox" data-test-keys ${d.requireTestKeys ? "checked":""}> Require keys for every Test</label>
+        <label class="check"><input type="checkbox" data-exemption="entryOptional" ${d.entryOptional?"checked":""}> Allow exam entry without an exam code across the school</label>
+        <label class="check"><input type="checkbox" data-exemption="resultOptional" ${d.resultOptional?"checked":""}> Allow published exam results with personal code alone</label>
+        ${scope("all","Whole school",true)}
+        <div class="grade-policies">${teacher.settings.grades.map(g => `<details><summary>Grade ${escapeHtml(g)}</summary><div class="portal-grid">${scope(g,"Grade default")}${sectionsFor(teacher.settings,g).map(s => scope(g+"_"+s,"Section "+s)).join("")}</div></details>`).join("")}</div>
+      </details>
+      <details class="card policy-card"><summary><b>Student Live Classroom</b></summary>
+        <p>Practice reveals answers. Only open normal quizzes are eligible. Select the classes that may use it.</p>
+        <label class="check"><input type="checkbox" data-practice="enabled" ${d.practice?.enabled?"checked":""}> Enable student practice</label>
+        <div class="practice-classes">${teacher.settings.grades.map(g=>`<fieldset><legend>Grade ${escapeHtml(g)}</legend>${sectionsFor(teacher.settings,g).map(s=>`<label class="check"><input type="checkbox" data-practice="classes" value="${escapeHtml(g+"_"+s)}" ${d.practice?.classes?.includes(g+"_"+s)?"checked":""}> ${escapeHtml(s)}</label>`).join("")}</fieldset>`).join("")}</div>
+        <label class="check"><input type="checkbox" data-practice="all" ${d.practice?.all?"checked":""}> All open normal quizzes, including future ones</label>
+        <details class="practice-list"><summary>Choose individual quizzes</summary>
+        ${[...teacher.quizzes.values()].filter(q=>!q.archived && (q.assessmentType || "normal")==="normal").map(q=>`<label class="check"><input type="checkbox" data-practice="ids" value="${escapeHtml(q.id)}" ${d.practice?.ids?.includes(q.id)?"checked":""}> ${escapeHtml(q.grade)} · ${escapeHtml(q.title)}</label>`).join("")}
+        </details>
+      </details>
       <div class="card portal-hero ${d.enabled ? "is-on" : ""}">
         <span class="portal-hero-icon" aria-hidden="true"><i class="fa-solid fa-${d.enabled ? "eye" : "eye-slash"}"></i></span>
         <div class="portal-hero-text">
@@ -103,6 +126,7 @@ export class PortalAdmin {
           <div class="qfilter"><select data-pc="section" aria-label="Section"><option value="">All sections</option>${(this.cls.grade ? sectionsFor(teacher.settings, this.cls.grade) : []).map((s) => `<option value="${escapeHtml(s)}"${s === this.cls.section ? " selected" : ""}>Section ${escapeHtml(s)}</option>`).join("")}</select></div>
           <div class="qtoolbar-end"><button type="button" class="btn btn-small" data-p="publish" data-icon="rotate">Publish latest results now</button></div>
         </div>
+        <div data-p="keyHealth" role="status" class="small muted"></div>
         <div data-p="codes"></div>
       </div>
 
@@ -179,6 +203,32 @@ export class PortalAdmin {
 
   renderCodes() {
     const box = this.el.querySelector("[data-p=codes]");
+    const health=this.el.querySelector("[data-p=keyHealth]");
+    if(directory.loaded){
+      const missing=allStudents().filter(s=>!this.keys.has(s.id));
+      const unmatched=[...this.keys.keys()].filter(id=>!directory.byId.has(id));
+      health.replaceChildren();
+      if(missing.length||unmatched.length){
+        const details=document.createElement("details"), heading=document.createElement("summary");
+        heading.textContent=missing.length+" students without a code · "+unmatched.length+" unmatched codes";
+        details.append(heading);
+        const explain=document.createElement("p");
+        explain.textContent="Confirm missing students by grade and roll before issuing a new code. Unmatched codes cannot be reassigned automatically.";
+        details.append(explain);
+        const list=document.createElement("ul");
+        for(const student of missing){
+          const li=document.createElement("li");
+          li.textContent="Missing code · Grade "+student.grade+" "+student.section+" · Roll "+student.rollNo;
+          list.append(li);
+        }
+        for(const id of unmatched){
+          const li=document.createElement("li");
+          li.textContent="Unmatched code · Verify former student ID "+id+" against the school archive.";
+          list.append(li);
+        }
+        details.append(list);health.append(details);
+      }
+    }
     const searching = !!this.codeSearch.trim();
     if (!this.cls.grade && !searching) { box.innerHTML = ''; return; }
     const classList = this.cls.grade ? this.classStudents() : [];
@@ -194,13 +244,28 @@ export class PortalAdmin {
         return `<tr><td>${escapeHtml(s.name)}</td><td class="nowrap">Grade ${escapeHtml(s.grade)} ${escapeHtml(s.section)}</td><td class="num">${escapeHtml(s.rollNo)}</td>
           <td>${k ? `<code class="code-pill">${escapeHtml(formatCode(k.code))}</code>` : '<span class="muted small">No code</span>'}</td>
           <td class="actions-cell"><button type="button" class="btn btn-small" data-pcode="${escapeHtml(s.id)}">${k ? "New code" : "Create code"}</button>
-          ${k ? `<button type="button" class="btn btn-small btn-danger" data-prm="${escapeHtml(s.id)}">Remove</button>` : ""}</td></tr>`;
+          ${k ? `<button type="button" class="btn btn-small" data-toggle-code="${escapeHtml(s.id)}">${k.disabled ? "Enable" : "Disable"}</button> <button type="button" class="btn btn-small" data-expiry="${escapeHtml(s.id)}">${k.expiresAt ? "Expires "+escapeHtml(formatDateTime(k.expiresAt)) : "Set expiry"}</button> <button type="button" class="btn btn-small btn-danger" data-prm="${escapeHtml(s.id)}">Remove</button>` : ""}</td></tr>`;
       }).join("") || `<tr><td colspan="5" class="empty">${searching ? "No students match." : "No registered students in this class."}</td></tr>`}</tbody></table></div>`;
   }
 
   onChange(e) {
     const t = e.target;
     const d = this.draft;
+    if (t.dataset.exemption) { d[t.dataset.exemption]=t.checked; this.setDirty(); return; }
+    if (t.matches("[data-test-keys]")) { d.requireTestKeys=t.checked; this.setDirty(); return; }
+    if (t.dataset.practice) {
+      const k=t.dataset.practice;
+      d.practice ||= {};
+      if (["classes","ids"].includes(k)) d.practice[k]=[...this.el.querySelectorAll('[data-practice="'+k+'"]:checked')].map(el=>el.value);
+      else d.practice[k]=t.checked;
+      this.setDirty(); return;
+    }
+    if (t.matches("[data-login]")) {
+      d.login ||= {};
+      if (t.value === "") delete d.login[t.dataset.login];
+      else d.login[t.dataset.login] = t.value === "true";
+      this.setDirty(); return;
+    }
     if (t.matches("[data-p=enabled]")) { d.enabled = t.checked; this.setDirty(); this.render(); return; }
     if (t.dataset.pinfo) { d.info[t.dataset.pinfo] = t.checked; this.setDirty(); return; }
     if (t.name === "pagg") { d.aggregates = t.value; this.setDirty(); return; }
@@ -223,6 +288,24 @@ export class PortalAdmin {
     const t = e.target.closest("button");
     if (!t || t.disabled) return;
     const run = async (fn) => { try { await fn(); } catch (err) { console.error(err); appNotice(friendlyError(err), "error"); } };
+    if (t.dataset.expiry) return run(async () => {
+      const id=t.dataset.expiry;
+      const days=await inputDialog({title:"Personal code expiry",text:"Enter 0 to remove expiry. This also ends verified sessions.",field:{label:"Days from now",maxLength:4},validate:v=>/^\d{1,4}$/.test(v)?"":"Enter a whole number of days."});
+      if (days===null || days===undefined) return;
+      const expiresAt=Number(days) ? new Date(Date.now()+Number(days)*86400000) : null;
+      await updateDoc(doc(db,"portalKeys",id),{expiresAt,issuedAt:serverTimestamp()});
+      this.keys.get(id).expiresAt=expiresAt;
+      logActivity("portal_codes","Changed personal code expiry",id);
+      this.renderCodes();
+    });
+    if (t.matches("[data-toggle-code]")) return run(async () => {
+      const id = t.dataset.toggleCode, key = this.keys.get(id);
+      const disabled = !key.disabled;
+      await updateDoc(doc(db, "portalKeys", id), {disabled, issuedAt:serverTimestamp()});
+      key.disabled = disabled;
+      logActivity("portal_codes", (disabled ? "Disabled" : "Enabled") + " personal code", id);
+      this.renderCodes();
+    });
     if (t.matches("[data-p=save]")) return run(() => this.save(t));
     if (t.matches("[data-p=discard]")) { this.dirty = false; return this.show(); }
     if (t.matches("[data-p=publish]")) return run(() => this.publish(t));
@@ -241,7 +324,7 @@ export class PortalAdmin {
       const s = directory.byId.get(t.dataset.prm);
       const ok = await confirmDialog({ title: `Remove ${s?.name || "this student"}'s access code?`, text: "They can no longer open their results until you create a new code.", okText: "Remove code", danger: true });
       if (!ok) return undefined;
-      return run(async () => { await removeCode(t.dataset.prm, this.keys.get(t.dataset.prm)); this.keys.delete(t.dataset.prm); this.renderCodes(); appNotice("Access code removed.", "success"); });
+      return run(async () => { await removeCode(t.dataset.prm, this.keys.get(t.dataset.prm)); this.keys.delete(t.dataset.prm); logActivity("portal_codes","Revoked personal code",t.dataset.prm); this.renderCodes(); appNotice("Access code removed.", "success"); });
     }
     return undefined;
   }

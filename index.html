@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/quiz.css">
+  <link rel="stylesheet" href="css/classroom.css">
 </head>
 <body>
   <header class="site-header">
@@ -95,9 +96,15 @@
       <nav class="student-tabs" aria-label="Student areas">
         <button type="button" class="st-tab is-active" data-view="quizzes" aria-pressed="true" data-icon="none"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Quizzes</span><b class="st-count" id="quizCount" hidden></b></button>
         <button type="button" class="st-tab" data-view="exams" aria-pressed="false" data-icon="none"><i class="fa-solid fa-file-signature" aria-hidden="true"></i><span>Examinations</span><b class="st-count" id="examCount" hidden></b></button>
+        <button type="button" class="st-tab" id="practiceBtn" data-icon="none" hidden><i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i><span>Live Classroom</span></button>
         <a class="st-tab" href="exam-results.html" data-icon="none"><i class="fa-solid fa-award" aria-hidden="true"></i><span>Exam results</span></a>
       </nav>
 
+      <section id="practiceEmpty" class="card all-done is-empty" hidden>
+        <span class="all-done-icon" aria-hidden="true"><i class="fa-solid fa-chalkboard-user"></i></span>
+        <h2>No practice quizzes open</h2>
+        <p class="muted">Your teacher can open a classroom quiz for your section. You can still check Quizzes and Examinations above.</p>
+      </section>
       <div id="quizzesPane">
       <div id="allDone" class="card all-done" hidden>
         <span class="all-done-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
@@ -110,7 +117,7 @@
       </div>
 
       <div class="list-head">
-        <h1>Your quizzes</h1>
+        <div><h1>Your quizzes</h1><p class="small muted">Start a quiz or continue where you left off.</p></div>
         <span id="progressText" class="muted small"></span>
       </div>
       <div id="quizList" class="quiz-list" aria-live="polite"></div>
@@ -118,7 +125,7 @@
 
       <div id="examsPane" hidden>
         <div class="list-head">
-          <h1>Examinations</h1>
+          <div><h1>Examinations</h1><p class="small muted">Check the entry time and have your exam code ready.</p></div>
           <span id="examProgress" class="muted small"></span>
         </div>
         <div id="examList" class="quiz-list" aria-live="polite"></div>

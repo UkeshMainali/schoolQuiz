@@ -29,10 +29,12 @@ export function shuffle(list) {
  *   optionOrder: { "L1-Q001": ["C", "A", "D", "B"], "L1-Q003": [] }
  */
 export function buildRandomOrder(quiz) {
-  const order = shuffle(quiz.questions.map((q) => q.id));
+  const ids = quiz.questions.map(q => q.id);
+  const order = quiz.shuffleQuestions === false ? ids : shuffle(ids);
   const optionOrder = {};
   quiz.questions.forEach((q) => {
-    optionOrder[q.id] = Array.isArray(q.options) ? shuffle(q.options.map((o) => o.id)) : [];
+    const options = (q.options || []).map(o => o.id);
+    optionOrder[q.id] = quiz.shuffleOptions === false ? options : shuffle(options);
   });
   return { order, optionOrder };
 }

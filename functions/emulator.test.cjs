@@ -1,0 +1,168 @@
+process.env.GCLOUD_PROJECT="demo-ees";
+process.env.FIRESTORE_EMULATOR_HOST="127.0.0.1:8080";
+const assert=require("node:assert/strict");
+const {studentAccess,studentQuizzes,quizBank}=require("./index");
+const {getFirestore,Timestamp}=require("firebase-admin/firestore");
+const db=getFirestore();
+const root="projects/demo-ees/databases/(default)/documents";
+const url="http://127.0.0.1:8080/v1/"+root;
+const encode=o=>Buffer.from(JSON.stringify(o)).toString("base64url");
+function request(uid,path,body){
+ const token=encode({alg:"none",typ:"JWT"})+"."+encode({sub:uid,user_id:uid,aud:"demo-ees",iss:"https://securetoken.google.com/demo-ees",iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600,firebase:{sign_in_provider:"anonymous"}})+".";
+ return fetch(url+path,{headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},method:body?"POST":"GET",body:body?JSON.stringify(body):undefined});
+}
+async function run(){
+ const rules = await fetch("http://127.0.0.1:8080/emulator/v1/projects/demo-ees:securityRules",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({rules:{files:[{name:"firestore.rules",content:require("fs").readFileSync("firestore.rules","utf8")}]}})});
+ if(!rules.ok) throw Error(await rules.text());
+ const {importQueue}=await import("../js/importQueue.js");
+ const seed=(path,data)=>db.doc(path).set(data);
+ await seed("teachers/t",{teacherId:"t",role:"teacher",classes:{"6":["A"]}});
+ const prefix=Date.now()+"-";
+ const write=(ids,uid="t")=>request(uid,":commit",{writes:ids.flatMap(id=>["quizzes","quizContent","answerKeys"].map(c=>({update:{name:root+"/"+c+"/"+prefix+id,fields:c==="quizzes"?{ownerId:{stringValue:"t"},ownerRole:{stringValue:"teacher"},grade:{stringValue:"6"},sections:{arrayValue:{values:[{stringValue:"A"}]}},active:{booleanValue:false}}:{questions:{arrayValue:{values:[]}}}}})))});
+ const batch=await write(Array.from({length:25},(_,i)=>"old"+i));
+ console.log("Original 25 quiz commit",batch.status,(await batch.text()).slice(0,200));
+ for(const n of [3,10,25,50]){
+  const result=await importQueue(Array.from({length:n},(_,i)=>n+"-"+i),async id=>{
+    const res=await write([id]); if(!res.ok) throw Error((await res.text()).slice(0,400));
+  },()=>{});
+  if(result.failed.length)throw result.failed[0].error;
+  console.log("Sequential commits",n,result.saved.length);
+ }
+ assert.equal((await write(["bad"],"student")).status,403);
+ const details={grade:"6",section:"A",roll:"1"};
+ const login=(extra={},uid="student")=>studentAccess.run({auth:{uid},data:{action:"login",...details,...extra}});
+ const policy=login=>seed("settings/portal",{version:1,login,enabled:true});
+ await seed("studentIndex/6_A_1",{studentId:"one",name:"Test"});
+ await seed("portalKeys/one",{issuedAt:Timestamp.now(),code:"PERSONAL"});
+ await db.doc("studentLimits/"+require("crypto").createHash("sha256").update("6_A_1").digest("hex")).delete();
+ await seed("quizzes/sample",{grade:"6",sections:["A"],active:true});
+ const questions=Array.from({length:10},(_,i)=>({id:"q"+i,text:"Example "+i,type:"mcq",options:[{id:"A",text:"One"},{id:"B",text:"Two"}],marks:1}));
+ await db.doc("attempts/sample_6_A_1").delete();
+ await db.doc("examPasses/student_sample").delete();
+ await seed("quizContent/sample",{questions});
+ await seed("answerKeys/sample",{questions:questions.map(q=>({...q,correctOptionId:"A"}))});
+ await db.doc("quizzes/sample").update({ownerId:"admin",title:"Mock",selection:{start:2,count:4,random:false}});
+ const bank=action=>quizBank.run({auth:{uid:"t"},data:{id:"sample",action}});
+ await assert.rejects(bank("exportJson"),{code:"permission-denied"});
+ await db.doc("quizzes/sample").update({shares:{t:{view:true,exportJson:true}}});
+ assert.equal((await bank("exportJson")).questions[0].question,"Example 0");
+ await assert.rejects(bank("exportPdf"),{code:"permission-denied"});
+ await db.doc("studentSessions/student").delete();
+ const read=async path=>(await request("student","/"+path)).status;
+ for(const [config,want] of [[{all:false},"ok"],[{all:true},"required"],[{all:true,6:false},"ok"],[{all:false,6:true},"required"],[{all:true,"6_A":false},"ok"],[{all:false,"6_A":true},"required"]]){
+  await policy(config);assert.equal((await login()).state,want);
+ }
+ assert.equal(await read("quizContent/sample"),403);
+ assert.equal((await login({personalCode:"bad"})).state,"none");
+ assert.equal((await login({personalCode:"PERSONAL"})).state,"ok");
+ assert.equal((await login()).state,"ok");
+ assert.equal(await read("quizContent/sample"),403);
+ const deliver=(data={id:"sample"})=>studentQuizzes.run({auth:{uid:"student"},data});
+ assert.equal((await deliver({})).some(q=>q.id==="sample"),true);
+ const pool=Array.from({length:200},(_,i)=>({...questions[0],id:"b"+i,text:"Original "+i,marks:i%4+1}));
+ await seed("quizzes/large",{title:"Large",active:true,grade:"6",sections:["A"],selection:{random:true,start:1,count:25}});
+ await seed("quizContent/large",{questions:pool});
+ await seed("answerKeys/large",{questions:pool.map(x=>({...x,correctOptionId:"A"}))});
+ const sets=new Set();
+ for(const roll of ["21","22","23"]){
+   const uid="candidate"+roll,attemptId="large_6_A_"+roll;
+   await db.doc("attempts/"+attemptId).delete();
+   await seed("studentIndex/6_A_"+roll,{studentId:uid,name:"Candidate"});
+   await seed("portalKeys/"+uid,{issuedAt:Timestamp.now(),code:"SAMPLE"});
+   assert.equal((await login({roll,personalCode:"SAMPLE"},uid)).state,"ok");
+   const draw=(options={})=>studentQuizzes.run({auth:{uid},data:{id:"large",...options}});
+   const before=await draw(),order=before.questions.map(x=>x.id).reverse();
+   assert.equal(order.length,25);assert.equal(new Set(order).size,25);
+   sets.add([...order].sort().join(","));
+   const started=await draw({start:true,attemptId,order,optionOrder:Object.fromEntries(order.map(k=>[k,["B","A"]]))});
+   assert.equal(started.totalMarks,before.questions.reduce((n,x)=>n+x.marks,0));
+   const frozen=(await db.doc("attemptKeys/"+started.bankVersion).get()).data();
+   assert.ok(order.every(id=>frozen.questions.find(x=>x.id===id).correctOptionId==="A"));
+   assert.equal((await request(uid,"/attemptKeys/"+started.bankVersion)).status,403);
+   await seed("quizContent/large",{questions:pool.map(x=>({...x,text:"Changed"}))});
+   assert.deepEqual((await draw()).questions,before.questions);
+   await seed("quizContent/large",{questions:pool});
+ }
+ assert.equal(sets.size,3);
+ console.log("Three independent 25/200 draws, mixed marks, shuffled IDs, protected keys and historical resume passed");
+ const selected=await deliver();
+ assert.deepEqual(selected.questions.map(q=>q.id),["q1","q2","q3","q4"]);
+ assert.equal(selected.questions[0].correctOptionId,undefined);
+ await db.doc("quizzes/sample").update({selection:{start:1,count:3,random:true}});
+ const random=await deliver();
+ assert.equal(random.questions.length,3);
+ assert.deepEqual(random.questions,(await deliver()).questions);
+ await db.doc("settings/portal").update({practice:{enabled:true,classes:["6_A"],ids:["sample"]}});
+ const practice=await login({action:"practice",quizId:"sample"});
+ assert.equal(practice.state,"ok");
+ assert.deepEqual(practice.questions.map(q=>q.id),random.questions.map(q=>q.id));
+ await db.doc("quizzes/sample").update({assessmentType:"examination"});
+ assert.equal((await login({action:"practice",quizId:"sample"})).state,"none");
+ await assert.rejects(deliver(),{code:"permission-denied"});
+ const field=v=>v===null?{nullValue:null}:Array.isArray(v)?{arrayValue:{values:v.map(field)}}:
+ typeof v==="object"?{mapValue:{fields:fields(v)}}:typeof v==="number"?{integerValue:String(v)}:{stringValue:v};
+ const fields=obj=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,field(v)]));
+ async function commit(path,values,times,mask=false){
+  const op={update:{name:root+"/"+path,fields:fields(values)},updateTransforms:times.map(fieldPath=>({fieldPath,setToServerValue:"REQUEST_TIME"}))};
+  if(mask) op.updateMask={fieldPaths:Object.keys(values)};
+  const res=await request("student",":commit",{writes:[op]});
+  if(!res.ok) throw Error((await res.text()).slice(0,800));
+ }
+ const aid="sample_6_A_1",entry="a".repeat(64);
+ await db.doc("attempts/"+aid).delete();
+ await db.doc("examTries/"+aid).delete();
+ await seed("examGates/"+entry,{quizId:"sample"});
+ await seed("examConfig/sample",{examEnabled:true,examGate:entry,examCode:"ENTRY"});
+ const who={uid:"student",quizId:"sample",grade:"6",section:"A",rollNo:"1"};
+ await commit("examTries/"+aid,{...who,guess:entry,n:1},["at"]);
+ await commit("examPasses/student_sample",{...who,gate:entry,studentId:"one"},["at"]);
+ const assigned=await deliver();
+ const order=assigned.questions.map(q=>q.id);
+ const attemptData={...who,studentId:"one",studentName:"Test",nameLower:"test",quizTitle:"Mock",status:"in_progress",questionCount:3,order,
+ optionOrder:Object.fromEntries(order.map(k=>[k,["A","B"]])),answers:{},answeredCount:0,currentIndex:0,focusLossCount:0,fullscreenExitCount:0,events:[],submittedAt:null};
+ await assert.rejects(commit("attempts/"+aid,{...attemptData,studentId:"other"},["startedAt","lastSavedAt"]));
+ await assert.rejects(commit("attempts/"+aid,attemptData,["startedAt","lastSavedAt"]));
+ const start={id:"sample",start:true,attemptId:aid,order,optionOrder:attemptData.optionOrder};
+ await assert.rejects(deliver({...start,attemptId:"sample_6_A_2"}));
+ await deliver(start);
+ await assert.rejects(deliver(start));
+ await commit("attempts/"+aid,{answers:Object.fromEntries(order.map(k=>[k,"A"])),answeredCount:3,status:"submitted"},["submittedAt","lastSavedAt"],true);
+ await assert.rejects(commit("attempts/"+aid,{answeredCount:0},["lastSavedAt"],true));
+ console.log("Exam pass, forged identity denial, attempt creation, submission and lock passed");
+ console.log("Export grants, range, stable random selection, practice and examination isolation passed");
+ assert.equal((await login({roll:"2"})).state,"none");
+ await db.doc("studentSessions/student").update({expiresAt:Timestamp.fromMillis(1)});
+ assert.equal(await read("quizContent/sample"),403);
+ await assert.rejects(deliver(),{code:"permission-denied"});
+ await login({personalCode:"PERSONAL"});
+ await db.doc("portalKeys/one").update({disabled:true});
+ assert.equal(await read("quizContent/sample"),403);
+ console.log("Session precedence, verification, expiry, revocation and identity checks passed");
+ await db.doc("portalKeys/one").update({disabled:false});
+ const exam=(resultCode,personalCode="PERSONAL")=>login({action:"exam",quizId:"exam",personalCode,resultCode});
+ const attempt={grade:"6",section:"A",rollNo:"1",quizId:"exam",studentId:"one",submittedAt:Timestamp.now(),status:"submitted"};
+ await seed("attempts/exam_6_A_1",attempt);
+ await seed("examConfig/exam",{examCode:"ENTRY",resultCode:"RESULT",resultEnabled:true,resultVersion:1,resultState:"published"});
+ await seed("examResultList/exam",{version:1,state:"withheld"});
+ assert.equal((await exam("RESULT")).state,"pending");
+ assert.equal((await exam("ENTRY")).state,"none");
+ assert.equal((await exam("RESULT","bad")).state,"none");
+ await seed("examResultList/exam",{version:1,state:"published"});
+ const id=require("crypto").createHash("sha256").update("ees-exam-result|exam|6|A|1|RESULT|PERSONAL").digest("hex");
+ await seed("examResults/"+id,{...attempt,version:1,obtained:10});
+ assert.equal(await read("examResults/"+id),403);
+ assert.equal((await exam("RESULT")).state,"ok");
+ await db.doc("attempts/exam_6_A_1").update({studentId:"other"});
+ assert.equal((await exam("RESULT")).state,"none");
+ await db.doc("attempts/exam_6_A_1").update({studentId:"one"});
+ await db.doc("examConfig/exam").update({resultEnabled:false});
+ assert.equal((await exam("RESULT")).state,"closed");
+ await db.doc("portalKeys/one").update({expiresAt:Timestamp.fromMillis(1)});
+ assert.equal((await login()).state,"required");
+ assert.equal((await login({personalCode:"PERSONAL"})).state,"none");
+ await db.doc("studentLimits/"+require("crypto").createHash("sha256").update("6_A_1").digest("hex")).delete();
+ for(let i=0;i<5;i++) assert.equal((await login({personalCode:"wrong"})).state,"none");
+ assert.equal((await login({personalCode:"wrong"})).state,"locked");
+ console.log("Exam publication, credential separation, result ownership, expiry and lockout passed");
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.terminate());

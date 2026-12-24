@@ -1,43 +1,4 @@
-// Student results portal: shared logic (v3.3).
-//
-// How it stays private without a server
-// -------------------------------------
-// Students never read attempts, results or the student list. Staff
-// dashboards PUBLISH one small summary document per student:
-//
-//   studentPortal/{docId}   only what the Admin allows students to see
-//                           (marks, percentages, statuses). Never questions,
-//                           answers, answer sheets or teacher notes.
-//   portalKeys/{studentId}  { code, docId, grade, section, rollNo, name }
-//                           staff only: the student's access code.
-//
-// docId = SHA-256("ees-portal|grade|section|roll|ACCESS-CODE"). The student
-// types grade, section, roll number and the access code from their slip; the
-// page computes the id and reads that ONE document. Listing the collection is
-// refused by the rules, so nobody can browse other students, and guessing a
-// document means guessing a random 8-character code (about 850 billion
-// possibilities per student).
-//
-// The rules also refuse the document when the portal is switched off, or when
-// it was published under older visibility settings (its version differs from
-// settings/portal.version): changing what students may see hides every
-// summary at once until it is published again with the new settings.
-//
-// Assignment completion tracking (the calculation used here)
-// ---------------------------------------------------------
-// A quiz is ASSIGNED to a student when it is for the student's grade (and
-// section, or all sections), is not archived, and has been opened for
-// students at least once (firstOpenedAt, or open now). A quiz the student
-// attempted always counts. For each assigned quiz the student's latest
-// attempt decides the status:
-//   graded       submitted, graded with the current answer key, not declined
-//   pending      submitted, waiting for (re)grading
-//   attention    the teacher declined the submission
-//   in_progress  started, not submitted
-//   not_attempted
-// Completed = graded + pending. Remaining = assigned - completed.
-// Overall % = marks obtained (graded) / total marks of ALL assigned quizzes:
-// a quiz not attempted counts as 0, never as "left out".
+// Staff publish filtered summaries. The studentAccess callable checks the personal code, current school policy and publication version.
 
 import { db, doc, getDoc, getDocs, collection, query, where, writeBatch, serverTimestamp, deleteDoc, setDoc } from "./firebase.js";
 import { needsGrading } from "./grading.js";
@@ -172,7 +133,8 @@ export function studentSummary(student, quizzes, attempts, results) {
     const max = Number(status === "graded" ? r.totalMarks : q.totalMarks) || Number(q.totalMarks) || 0;
     const obtained = status === "graded" ? Number(r.obtainedMarks) || 0 : null;
     return {
-      quizId: q.id, title: q.title || q.id, categoryId: q.categoryId || "", maxMarks: max,
+      quizId: q.id, title: q.title || q.id, portalVisibility:q.portalVisibility || "", categoryId: q.categoryId || "", maxMarks: max,
+      ...(status === "graded" && r.rawMarks != null ? {rawMarks:r.rawMarks,graceMarks:r.graceMarks,penaltyMarks:r.penaltyMarks} : {}),
       obtained, percent: status === "graded" && max ? round1((obtained / max) * 100) : null, status,
       when: (a?.submittedAt?.toMillis?.() || q.firstOpenedAt?.toMillis?.() || q.createdAt?.toMillis?.() || 0)
     };
@@ -222,7 +184,7 @@ export function buildPortalDoc(student, summary, settings, categories, tabIds) {
     if (info.statuses) out.status = status;
     if (info.scores) {
       if (i.maxMarks) out.maxMarks = i.maxMarks;
-      if (i.status === "graded") { out.obtained = i.obtained; out.percent = i.percent; }
+      if (i.status === "graded") { out.obtained = i.obtained; out.percent = i.percent; if(i.rawMarks!=null) Object.assign(out,{rawMarks:i.rawMarks,graceMarks:i.graceMarks,penaltyMarks:i.penaltyMarks}); }
     }
     return out;
   });
@@ -252,13 +214,11 @@ export function buildPortalDoc(student, summary, settings, categories, tabIds) {
 export async function publishSummaries(students, keys, data, { admin = false } = {}) {
   const tabIds = new Set(data.categories.map((c) => c.id));
   const quizzes = data.quizzes.map((q) => q);
-  const visibilityOf = new Map(quizzes.map((q) => [q.id, q.portalVisibility || ""]));
   const ops = [];
   for (const s of students) {
     const key = keys.get(s.id);
     if (!key?.code) continue;
     const summary = studentSummary(s, quizzes, data.attemptsByStudent.get(s.id) || [], data.results);
-    summary.items.forEach((i) => { i.portalVisibility = visibilityOf.get(i.quizId); });
     const docId = await portalDocId(s.grade, s.section, s.rollNo, key.code);
     if (!admin && key.docId !== docId) continue; // class or roll changed: the Admin publishes it (and updates the key)
     ops.push({ type: "set", ref: doc(db, "studentPortal", docId), data: buildPortalDoc(s, summary, data.settings, data.categories, tabIds) });

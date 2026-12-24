@@ -1,6 +1,7 @@
 // Small shared helpers used by both the student and teacher pages.
 
 import { db, doc, getDoc } from "./firebase.js";
+import "./disclosure.js";
 import "./controls.js"; // styled dropdowns and date pickers on every page
 
 export const DEFAULT_SETTINGS = {
@@ -231,6 +232,10 @@ export function quotaResetTime() {
 
 export function friendlyError(err) {
   const code = err?.code || "";
+  if (["functions/internal","functions/not-found"].includes(code))
+    return typeof document !== "undefined" && document.body?.classList.contains("teacher")
+      ? "The quiz service failed. Ask the administrator to check the school service deployment and logs."
+      : "The quiz service could not complete your request. Please tell your teacher.";
   if (code.includes("resource-exhausted")) {
     const at = quotaResetTime();
     return typeof document !== "undefined" && document.body?.classList.contains("teacher")
@@ -242,6 +247,9 @@ export function friendlyError(err) {
       ? "You don't have permission to perform this operation. Please contact the Admin."
       : "You do not have permission to do this.";
   }
+  if (db?.app?.options?.projectId==="demo-ees"
+      && (code.includes("unavailable") || code.includes("network-request-failed") || code.includes("offline") || err?.message?.includes("offline")))
+    return "Local demo services are offline. Run Start-Demo.cmd and open http://127.0.0.1:4173 with a demo account.";
   if (code.includes("unavailable") || code.includes("network-request-failed") || !navigator.onLine)
     return "Cannot reach the server. Please check the internet connection and try again.";
   if (code.includes("deadline-exceeded")) return "The server took too long to respond. Please try again.";
@@ -303,10 +311,11 @@ export function downloadFile(filename, content, type = "text/csv;charset=utf-8")
 }
 
 // localStorage keys used by the student pages.
-export const ACTIVE_KEY = "cq_active";   // { attemptId, quizId, quizTitle, studentName }
-export const PENDING_KEY = "cq_pending"; // { quizId, student } before the attempt exists
-export const PROFILE_KEY = "cq_profile"; // remembered student details { name, roll, grade, section }
-export const progressKey = (attemptId) => `cq_progress_${attemptId}`;
+const demoPrefix = db?.app?.options?.projectId==="demo-ees" ? "demo-ees." : "";
+export const ACTIVE_KEY = demoPrefix+"cq_active";   // { attemptId, quizId, quizTitle, studentName }
+export const PENDING_KEY = demoPrefix+"cq_pending"; // { quizId, student } before the attempt exists
+export const PROFILE_KEY = demoPrefix+"cq_profile"; // remembered student details { name, roll, grade, section }
+export const progressKey = (attemptId) => demoPrefix+`cq_progress_${attemptId}`;
 
 /** localStorage wrapper that never throws (private mode, full storage). */
 export const storage = {
@@ -377,7 +386,7 @@ export function inputDialog({ title, text = "", field, okText = "OK", danger = f
   backdrop.className = "modal-backdrop";
   const control = field.type === "select"
     ? `<select id="idField">${field.options.map((o) => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("")}</select>`
-    : `<input type="text" id="idField" maxlength="${field.maxLength || 60}" autocomplete="off">`;
+    : `<input type="${field.type === "password" ? "password" : "text"}" id="idField" maxlength="${field.maxLength || 60}" autocomplete="off">`;
   backdrop.innerHTML = `
     <form class="modal" role="dialog" aria-modal="true" aria-labelledby="idTitle" novalidate>
       <h2 id="idTitle"></h2>
