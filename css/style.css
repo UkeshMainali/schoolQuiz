@@ -770,12 +770,12 @@ body:has(> .site-footer) > .site-footer { flex-shrink: 0; }
 }
 
 /* Keep native disclosure semantics; render the same caret used by EES selectors. */
-details:not(.menu)>summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
-details:not(.menu)>summary::-webkit-details-marker{display:none}
-details:not(.menu)>summary::after {content:"";width:20px;height:20px;flex:none;margin-left:auto;background:var(--muted);mask:var(--i-caret) center/contain no-repeat;-webkit-mask:var(--i-caret) center/contain no-repeat;transition:transform .18s ease}
-details:not(.menu)[open]>summary::after {transform:rotate(180deg)}
-details:not(.menu)>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius-xs)}
-@media(prefers-reduced-motion:reduce){details:not(.menu)>summary::after{transition:none}}
+details:not(.menu,.nav-more)>summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+details:not(.menu,.nav-more)>summary::-webkit-details-marker{display:none}
+details:not(.menu,.nav-more)>summary::after {content:"";width:20px;height:20px;flex:none;margin-left:auto;background:var(--muted);mask:var(--i-caret) center/contain no-repeat;-webkit-mask:var(--i-caret) center/contain no-repeat;transition:transform .18s ease}
+details:not(.menu,.nav-more)[open]>summary::after {transform:rotate(180deg)}
+details:not(.menu,.nav-more)>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius-xs)}
+@media(prefers-reduced-motion:reduce){details:not(.menu,.nav-more)>summary::after{transition:none}}
 
 /* Page shells are already in HTML while the module graph is loading. */
 .skeleton {min-width:0;grid-template-columns:minmax(0,1fr);width:100%;pointer-events:none}

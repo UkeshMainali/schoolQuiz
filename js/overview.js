@@ -22,7 +22,7 @@ import { teacher, appNotice, onTeacherChange } from "./teacherState.js";
 import { requestsState, pendingCount } from "./requests.js";
 import { allStudents, nameFor } from "./students.js";
 import { ownerLabel } from "./quizAdmin.js";
-import { escapeHtml, formatDateTime, friendlyError, toDate, skeleton, pluralize, quizOpenFor } from "./utilities.js";
+import { escapeHtml, formatDateTime, friendlyError, toDate, skeleton, loadError, pluralize, quizOpenFor } from "./utilities.js";
 
 const count = async (q) => (await getCountFromServer(q)).data().count;
 const LIVE_MIN_GAP = 60000;
@@ -73,8 +73,15 @@ export class OverviewView {
   // ------------------------------------------------------------- loading
 
   async load({ quiet = false } = {}) {
+    if (this.loading) return;
+    this.loading = true;
     this.loadedAt = Date.now();
-    if (!quiet || !this.data) this.el.innerHTML = skeleton("page", { cols: 5, rows: 5 });
+    const refresh = this.el.querySelector("[data-ov=refresh]");
+    if (refresh && !quiet) {
+      refresh.disabled = true;
+      refresh.textContent = "Refreshing…";
+    }
+    if (!this.data) this.el.innerHTML = skeleton("page", { cols: 5, rows: 5 });
     try {
       const [stats, classes, recent, activity] = await Promise.all([
         isAdmin() ? this.adminStats() : Promise.resolve({}),
@@ -88,8 +95,18 @@ export class OverviewView {
       this.render();
     } catch (err) {
       console.error(err);
-      if (!quiet) this.el.innerHTML = "";
-      appNotice(`Could not load the overview. ${friendlyError(err)}`, "error");
+      const message = `Could not load the overview. ${friendlyError(err)}`;
+      if (this.data) appNotice(message, "error");
+      else {
+        this.loadedAt = 0;
+        loadError(this.el, message, () => this.load());
+      }
+    } finally {
+      this.loading = false;
+      if (refresh && !quiet) {
+        refresh.disabled = false;
+        refresh.textContent = "Refresh now";
+      }
     }
   }
 
