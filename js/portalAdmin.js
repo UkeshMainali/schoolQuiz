@@ -1,3 +1,4 @@
+import { loadError } from "./utilities.js";
 // Student results portal settings (Admin, v3.3): "Student Result Visibility".
 //
 //   settings/portal   { enabled, version, categories, categoryDefault,
@@ -38,8 +39,9 @@ export class PortalAdmin {
 
   async show() {
     this.shown = true;
-    if (this.dirty) return;
-    this.el.innerHTML = skeleton("page", { cols: 4, rows: 4 });
+    if (this.dirty || this.loading) return;
+    this.loading = true;
+    this.el.innerHTML = skeleton("settings", { cols: 4, rows: 4 });
     try {
       [this.saved, this.keys] = await Promise.all([loadPortalSettings(), loadAllKeys()]);
       this.draft = normalizePortal(JSON.parse(JSON.stringify(this.saved)));
@@ -47,9 +49,8 @@ export class PortalAdmin {
       this.render();
     } catch (err) {
       console.error(err);
-      this.el.innerHTML = "";
-      appNotice(`Could not load the portal settings. ${friendlyError(err)}`, "error");
-    }
+      loadError(this.el, `Could not load the portal settings. ${friendlyError(err)}`, () => this.show());
+    } finally { this.loading = false; }
   }
 
   setDirty(on = true) {
@@ -60,30 +61,49 @@ export class PortalAdmin {
 
   render() {
     const d = this.draft;
+    const expanded = new Set([...this.el.querySelectorAll("details[data-group][open]")].map(node=>node.dataset.group));
     const scope = (k,label,global=false) => {
       const options = global ? [] : [["","Inherit"]];
       options.push(["true","Required"],["false","Optional"]);
       const value = String(d.login?.[k] ?? (global ? false : ""));
-      return `<label class="field">${escapeHtml(label)}<select data-login="${escapeHtml(k)}">${options.map(([v,name]) => `<option value="${v}" ${value === v ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
+      return `<label class="field"><span>${escapeHtml(label)}</span><select data-login="${escapeHtml(k)}">${options.map(([v,name]) => `<option value="${v}" ${value === v ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
     };
     this.el.innerHTML = `
-      <details class="card policy-card">
-        <summary><b>Student sign-in codes</b></summary>
-        <p>Use the personal codes below for sign-in. Sections override grades. Grades inherit the school setting. Results always require a personal code.</p>
+      <details class="card policy-card" data-group="login">
+        <summary>Student sign-in codes</summary>
+        <section class="policy-section">
+          <div class="policy-line"><div><h3>School sign-in rule</h3>
+          <p>Choose when students need their personal code. Results always require one.</p></div>
+          ${scope("all","School default",true)}</div>
+        </section>
+        <section class="policy-section">
+          <h3>Tests and examinations</h3>
+          <p>These exceptions apply across the school.</p>
         <label class="check"><input type="checkbox" data-test-keys ${d.requireTestKeys ? "checked":""}> Require keys for every Test</label>
         <label class="check"><input type="checkbox" data-exemption="entryOptional" ${d.entryOptional?"checked":""}> Allow exam entry without an exam code across the school</label>
         <label class="check"><input type="checkbox" data-exemption="resultOptional" ${d.resultOptional?"checked":""}> Allow published exam results with personal code alone</label>
-        ${scope("all","Whole school",true)}
-        <div class="grade-policies">${teacher.settings.grades.map(g => `<details><summary>Grade ${escapeHtml(g)}</summary><div class="portal-grid">${scope(g,"Grade default")}${sectionsFor(teacher.settings,g).map(s => scope(g+"_"+s,"Section "+s)).join("")}</div></details>`).join("")}</div>
+        </section>
+        <section class="policy-section">
+        <h3>Grade and section overrides</h3>
+        <p>Sections inherit the grade rule. Grades inherit the school default.</p>
+        <div class="grade-policies">${teacher.settings.grades.map(g => `<details data-group="grade-${escapeHtml(g)}"><summary>Grade ${escapeHtml(g)}</summary><div class="portal-grid">${scope(g,"Grade default")}${sectionsFor(teacher.settings,g).map(s => scope(g+"_"+s,"Section "+s)).join("")}</div></details>`).join("")}</div>
+      </section>
       </details>
-      <details class="card policy-card"><summary><b>Student Live Classroom</b></summary>
-        <p>Practice reveals answers. Only open normal quizzes are eligible. Select the classes that may use it.</p>
-        <label class="check"><input type="checkbox" data-practice="enabled" ${d.practice?.enabled?"checked":""}> Enable student practice</label>
+      <details class="card policy-card" data-group="practice"><summary>Student Live Classroom</summary>
+        <section class="policy-section policy-line"><div><h3>Student practice</h3>
+          <p>Students can check answers as they practise. Only open normal quizzes are eligible.</p></div>
+          <label class="switch"><input type="checkbox" data-practice="enabled" ${d.practice?.enabled?"checked":""}><span class="switch-track" aria-hidden="true"></span><span class="sr-only">Enable student practice</span></label>
+        </section>
+        <section class="policy-section"><h3>Class access</h3>
+          <p>Select the sections that can open Live Classroom.</p>
         <div class="practice-classes">${teacher.settings.grades.map(g=>`<fieldset><legend>Grade ${escapeHtml(g)}</legend>${sectionsFor(teacher.settings,g).map(s=>`<label class="check"><input type="checkbox" data-practice="classes" value="${escapeHtml(g+"_"+s)}" ${d.practice?.classes?.includes(g+"_"+s)?"checked":""}> ${escapeHtml(s)}</label>`).join("")}</fieldset>`).join("")}</div>
-        <label class="check"><input type="checkbox" data-practice="all" ${d.practice?.all?"checked":""}> All open normal quizzes, including future ones</label>
-        <details class="practice-list"><summary>Choose individual quizzes</summary>
+        </section>
+        <section class="policy-section"><h3>Quiz availability</h3>
+          <p>Clear this option to choose specific quizzes.</p>
+          <label class="check"><input type="checkbox" data-practice="all" ${d.practice?.all?"checked":""}> All open normal quizzes, including future ones</label>
+        <details class="practice-list" data-group="banks"><summary>Choose individual quizzes</summary><div class="practice-options">
         ${[...teacher.quizzes.values()].filter(q=>!q.archived && (q.assessmentType || "normal")==="normal").map(q=>`<label class="check"><input type="checkbox" data-practice="ids" value="${escapeHtml(q.id)}" ${d.practice?.ids?.includes(q.id)?"checked":""}> ${escapeHtml(q.grade)} · ${escapeHtml(q.title)}</label>`).join("")}
-        </details>
+        </div></details></section>
       </details>
       <div class="card portal-hero ${d.enabled ? "is-on" : ""}">
         <span class="portal-hero-icon" aria-hidden="true"><i class="fa-solid fa-${d.enabled ? "eye" : "eye-slash"}"></i></span>
@@ -134,6 +154,9 @@ export class PortalAdmin {
         <span><b>Unsaved changes</b></span>
         <span><button type="button" class="btn" data-p="discard">Discard</button> <button type="button" class="btn btn-primary" data-p="save" data-icon="floppy-disk">Save and publish</button></span>
       </div>`;
+    this.el.querySelectorAll("details[data-group]").forEach(node=>{node.open=expanded.has(node.dataset.group)});
+    const choices=this.el.querySelector(".practice-options");
+    if(!choices.children.length)choices.textContent="There are no normal quizzes to select.";
     this.renderCats();
     this.renderQuizzes();
     this.renderCodes();

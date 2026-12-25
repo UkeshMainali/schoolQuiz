@@ -13,8 +13,8 @@ import { loadActiveQuizzes, checkAttempt } from "./submission.js";
 import { lookupStudent, registerStudent } from "./students.js";
 import {
   loadSettings, sectionsFor, validateRoll, rollLimit, normalizeName, makeAttemptId, escapeHtml,
-  friendlyError, showNotice, hideNotice, storage, formatDateTime, pluralize,
-  ACTIVE_KEY, skeleton, PENDING_KEY, PROFILE_KEY, quizDuration, durationLabel
+  friendlyError, showNotice, hideNotice, storage, pending, loadError, formatDateTime, pluralize,
+  ACTIVE_KEY, skeleton, PENDING_KEY, PROFILE_KEY, quizOpenFor, quizDuration, durationLabel
 } from "./utilities.js";
 
 const $ = (id) => document.getElementById(id);
@@ -114,7 +114,7 @@ function renderLookup() {
   nameField.hidden = !(st === "found" || st === "new");
   setFieldError("fullName", "");
   if (st === "checking") {
-    box.innerHTML = '<span class="spinner" aria-hidden="true"></span> Looking for your record…';
+    box.innerHTML = skeleton("inline");
   } else if (st === "found") {
     box.classList.add("is-found");
     box.innerHTML = '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> We found your record.';
@@ -137,7 +137,7 @@ function renderLookup() {
     box.textContent = "These details do not match a student record correctly. Check your roll number, grade and section, or ask your teacher.";
   } else if (st === "error") {
     box.classList.add("is-error");
-    box.textContent = `Could not check your record. ${lookup.message || ""}`;
+    loadError(box, "Could not check your record.", checkRollLive);
   }
   btn.disabled = !(st === "found" || st === "new");
   btn.textContent = st === "found" ? "Yes, this is me" : st === "new" ? "Register and see my quizzes" : "Continue";
@@ -168,6 +168,7 @@ async function onSaveProfile(e) {
   e.preventDefault();
   if(verifying)return;
   verifying=true;
+  const finish=pending($("profileCard"));
   const form=$("profileForm"),button=$("saveProfileBtn");
   form.setAttribute("aria-busy","true");
   form.inert=true;
@@ -181,6 +182,7 @@ async function onSaveProfile(e) {
     console.error("Student confirmation",error.code,error.message);
     showNotice($("notice"),"Could not confirm your details. "+friendlyError(error),"error");
   }finally{
+    finish();
     verifying=false;
     form.inert=false;
     form.removeAttribute("aria-busy");
@@ -306,7 +308,9 @@ async function showHome({ sync = true } = {}) {
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join("");
   $("allDone").hidden = true;
   document.querySelector(".list-head").hidden = false;
-  $("quizList").innerHTML = skeleton("list", { rows: 4 });
+  $("quizList").innerHTML = $("examList").innerHTML = skeleton("list", { rows: 3 });
+  $("practiceBtn").hidden=true;
+  applyView();
   $("progressText").textContent = "";
   void loadHomeContent({version,grade,section,roll,practiceIds});
 }
@@ -323,7 +327,7 @@ async function loadHomeContent({version,grade,section,roll,practiceIds}) {
     statuses = new Map(all.map((q, i) => [q.id, results[i]]));
     quizzes = all.filter((q) => !isExam(q));
     exams = all.filter(isExam);
-    const practice = quizzes.filter(q=>(q.assessmentType || "normal")==="normal" && (practiceIds==="all" || practiceIds.includes(q.id)));
+    const practice = quizzes.filter(q=>quizOpenFor(q, grade, section) && (q.assessmentType || "normal")==="normal" && (practiceIds==="all" || practiceIds.includes(q.id)));
     $("practiceBtn").hidden = practiceIds!=="all" && !practiceIds.length;
     $("practiceBtn").onclick = async () => {
       if (!practice.length) {
@@ -335,7 +339,13 @@ async function loadHomeContent({version,grade,section,roll,practiceIds}) {
         });
         return;
       }
-      const {openClassroomPicker} = await import("./classroom.js");
+      const finish=pending($("homeView"),"list");
+      $("practiceBtn").disabled=true;
+      let openClassroomPicker;
+      try { ({openClassroomPicker}=await import("./classroom.js")); }
+      catch { showNotice($("notice"),"Could not open Live Classroom. Please try again.","error");return; }
+      finally {finish(); $("practiceBtn").disabled=false;}
+      if(version!==homeVersion)return;
       openClassroomPicker(practice, async quiz=>{
         const result = await studentAccess({action:"practice",grade,section,roll,quizId:quiz.id});
         if (result.state !== "ok") throw new Error("Practice unavailable. Sign in again.");
@@ -349,8 +359,11 @@ async function loadHomeContent({version,grade,section,roll,practiceIds}) {
   } catch (err) {
     if(version!==homeVersion)return;
     console.error(err);
-    $("quizList").innerHTML = "";
-    showNotice($("notice"), `Could not load quizzes. ${friendlyError(err)}`, "error");
+    const retry = () => {
+      $("quizList").innerHTML=$("examList").innerHTML=skeleton("list",{rows:3});
+      void loadHomeContent({version,grade,section,roll,practiceIds});
+    };
+    for(const id of ["quizList","examList"])loadError($(id),"Could not load available quizzes and exams.",retry);
   }
 }
 
@@ -460,8 +473,10 @@ async function confirmStart() {
   if (!pendingStart) return;
   // Check the roll number again with fresh settings before starting.
   $("confirmStart").disabled = true;
-  settings = await loadSettings();
-  $("confirmStart").disabled = false;
+  const finish=pending($("confirmDetails").parentElement);
+  try {settings = await loadSettings();}
+  finally {finish();$("confirmStart").disabled = false;}
+  if(!pendingStart)return;
   if (!profileIsValid(profile)) {
     $("confirmModal").hidden = true;
     pendingStart = null;
@@ -550,6 +565,7 @@ function renderExamList() {
             <span>${q.selection ? "Marks shown before Begin" : pluralize(q.totalMarks || 0, "mark")}</span>
             <span class="quiz-item-time"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i>${quizDuration(q) ? escapeHtml(durationLabel(quizDuration(q))) : "No time limit"}</span>
           </div>
+          ${q.description ? `<div class="student-note small" tabindex="0">${escapeHtml(q.description)}</div>` : ""}
           ${avail ? `<div class="small muted exam-window"><i class="fa-regular fa-calendar" aria-hidden="true"></i>${escapeHtml(avail)}</div>` : ""}
         </div>
         <div class="quiz-item-side">
@@ -573,8 +589,11 @@ async function onExamListClick(e) {
   if (st.key === "progress") {
     // Same browser with an accepted code: continue straight away.
     btn.disabled = true;
-    const ok = quiz.entryOptional || await hasExamPass(quiz.id, examStudent(), auth.currentUser?.uid);
-    btn.disabled = false;
+    const finish=pending(btn.closest(".quiz-item")?.querySelector(".quiz-item-main"));
+    let ok;
+    try {ok = quiz.entryOptional || await hasExamPass(quiz.id, examStudent(), auth.currentUser?.uid);}
+    catch {showNotice($("notice"),"Could not check exam entry. Please try again.","error");return;}
+    finally {finish();btn.disabled=false;}
     if (ok) { continueExam(quiz); return; }
   }
   openExamModal(quiz);
@@ -615,6 +634,7 @@ async function verifyExamCode(e) {
   if (!cleanExamCode(code)) { setExamError("Enter the examination access code."); $("examCode").focus(); return; }
   const btn = $("examVerify");
   btn.disabled = true;
+  const finish = pending($("examCodeStep"));
   btn.textContent = "Checking…";
   setExamError("");
   try {
@@ -640,6 +660,7 @@ async function verifyExamCode(e) {
     console.error(err);
     setExamError(`Could not check the code. ${friendlyError(err)}`);
   } finally {
+    finish();
     btn.disabled = false;
     btn.textContent = "Verify code";
   }
@@ -674,10 +695,10 @@ function startExam() {
 // --------------------------------------------------------------------- init
 
 async function init() {
+  if($("loading").querySelector(".load-retry"))$("loading").innerHTML=skeleton("portal",{rows:2});
   try {
     await ensureStudentAuth();
     settings = await loadSettings();
-    $("loading").hidden = true;
     // "Check My Results" shows only while the Admin has the results portal switched on.
     getDoc(doc(db, "settings", "portal")).then((snap) => { $("portalCard").hidden = !(snap.exists() && snap.data().enabled === true); }).catch(() => {});
     if (profileIsValid(profile)) await showHome();
@@ -694,10 +715,10 @@ async function init() {
       }
     }
   } catch (err) {
-    $("loading").hidden = true;
-    showNotice($("notice"), `Could not load the quiz site. ${friendlyError(err)}`, "error");
-    console.error(err);
+    loadError($("loading"), "Could not load the quiz site.", init);
+    return;
   }
+  $("loading").hidden=true;
 }
 
 $("profileForm").addEventListener("submit", onSaveProfile);

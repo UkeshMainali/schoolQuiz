@@ -140,3 +140,34 @@ body.cm-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .cm-option.is-wrong, .cm-option.is-correct, .cm-tool.is-over { animation: none; } }
 
+
+/* Classroom picker uses the same controls and surfaces as the student portal. */
+.modal.cm-picker {max-width:740px;padding:clamp(16px,3vw,26px);max-height:calc(100dvh - 32px)}
+.cm-picker h2 {margin:0 0 5px;font-size:1.25rem}
+.cm-picker p {margin:0;line-height:1.5}
+.cm-search,.cm-filters label {display:grid;min-width:0;gap:6px;color:var(--text-2);font-size:.85rem;font-weight:600}
+.cm-search {margin:18px 0 12px}
+.cm-picker .cm-pick-search {margin:0}
+.cm-filters {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cm-filters :is(select,.cselect,.cselect-btn),.cm-search input {width:100%;min-width:0;font-weight:400}
+.cm-results-head {display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--border);margin:18px 0 8px;padding-top:12px;font-size:.88rem}
+.cm-picker .cm-pick-list {max-height:min(40dvh,360px);align-content:start;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);gap:8px}
+.cm-pick-item {min-height:68px;line-height:1.45}
+.cm-pick-main {gap:4px;overflow-wrap:anywhere}
+.cm-pick-go {display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;color:var(--primary)}
+.cm-pick-go i {font-size:.7rem}
+.cm-picker .empty {padding:18px 0;text-align:center;color:var(--muted)}
+.cm-picker .actions {margin-top:14px;padding-top:12px}
+.cm-stage .cm-loading {display:block;margin:0 auto;width:min(100%,960px)}
+.cm .cm-brand-text,.cm .cm-tools {min-width:0}
+@media(max-width:680px){
+  .cm-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cm-picker .cm-pick-item{padding:12px;gap:8px}
+  .cm-picker .cm-pick-list{max-height:min(33dvh,270px)}
+  .cm-bar{flex-wrap:wrap}
+  .cm .cm-tools{flex-wrap:wrap;max-width:100%}
+  .cm .cm-brand{max-width:100%}
+  .cm .cm-title{overflow-wrap:anywhere}
+  .cm .cm-foot{gap:8px}
+  .cm .cm-mid{min-width:0;flex-wrap:wrap}
+}

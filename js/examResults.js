@@ -1,3 +1,4 @@
+import { pending, loadError } from "./utilities.js";
 // Exam results use the studentAccess callable. Credentials stay in memory.
 
 import { applyVerifiedProfile, restorePersonalInput } from "./verifiedProfile.js";
@@ -43,16 +44,23 @@ async function updateExams(selected = $("rExam").value) {
   const g = $("rGrade").value, s = $("rSection").value;
   const sel = $("rExam");
   $("examEmpty").hidden=true;
+  $("examRetry")?.remove();
   if (!g || !s) { fillSelect(sel, [], g ? "Choose section first" : "Choose grade first"); sel.disabled = true; return; }
   sel.disabled = true;
   fillSelect(sel, [], "Loading…");
+  const finish = pending($("examEmpty").parentElement);
   try {
     if (!lists.has(g)) lists.set(g, await loadResultList(g));
   } catch (err) {
     console.error(err);
-    fillSelect(sel, [], "Could not load examinations");
+    if ($("rGrade").value !== g || $("rSection").value !== s) return;
+    fillSelect(sel, [], "Examinations unavailable");
+    const retry = document.createElement("div");
+    retry.id = "examRetry";
+    $("examEmpty").after(retry);
+    loadError(retry, friendlyError(err), updateExams);
     return;
-  }
+  } finally { finish(); }
   if ($("rGrade").value !== g || $("rSection").value !== s) return;
   const exams = lists.get(g)
     .filter((e) => !e.sections?.length || e.sections.map(String).includes(String(s)))
@@ -85,6 +93,7 @@ async function onSubmit(e) {
 
   const btn = $("lookupBtn");
   btn.disabled = true;
+  const finish = pending($("formView"), "results");
   btn.textContent = "Checking…";
   try {
     const res = await lookupExamResult(quizId, { grade: g, section: s, roll, resultCode: $("rCode").value, personalCode: $("rPersonal").value });
@@ -111,6 +120,7 @@ async function onSubmit(e) {
     console.error(err);
     showLookupError(`Could not check the result. ${friendlyError(err)}`);
   } finally {
+    finish();
     btn.disabled = false;
     btn.textContent = "View my result";
   }
@@ -170,16 +180,15 @@ async function start() {
     await ensureStudentAuth();
     settings = await loadSettings();
     if ((await loadPortalSettings()).resultOptional) { $("rCode").required=false; $("rCode").closest(".field").hidden=true; }
-    $("loading").hidden = true;
     fillSelect($("rGrade"), settings.grades.map((g) => ({ value: g, label: `Grade ${g}` })), "Choose grade");
     const p = storage.get(PROFILE_KEY); // grade/section/roll remembered on this device (never a code)
     if (p && settings.grades.includes(p.grade)) { $("rGrade").value = p.grade; $("rRoll").value = p.roll || ""; updateSections(p.section); await applyVerifiedProfile(p,"r","rPersonal"); }
     else updateSections();
+    $("loading").hidden = true;
     $("formView").hidden = false;
   } catch (err) {
     console.error(err);
-    $("loading").hidden = true;
-    showNotice($("notice"), `Could not open examination results. ${friendlyError(err)}`, "error");
+    loadError($("loading"), `Could not open examination results. ${friendlyError(err)}`);
   }
 }
 

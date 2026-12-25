@@ -1,3 +1,4 @@
+import { loadError } from "./utilities.js";
 // Requests: teachers ask the Admin for operations they cannot do themselves
 // (correct a name, delete a record, print or export records, ...).
 //
@@ -223,7 +224,7 @@ export class RequestsView {
 
   async load() {
     this.$("body").innerHTML = skeletonRows(isAdmin() ? 7 : 6, 4);
-    try { await loadRequests(); } catch (err) { console.error(err); this.$("body").innerHTML = ""; appNotice(`Could not load requests. ${friendlyError(err)}`, "error"); }
+    try { await loadRequests(); } catch (err) { console.error(err); loadError(this.$("body"), `Could not load requests. ${friendlyError(err)}`, () => this.load()); }
   }
 
   render() {

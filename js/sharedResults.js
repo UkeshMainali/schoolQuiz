@@ -11,7 +11,7 @@ import { nameFor } from "./students.js";
 import { teacher, appNotice } from "./teacherState.js";
 import { logActivity } from "./auth.js";
 import { audienceFor } from "./sharing.js";
-import { escapeHtml, friendlyError, pluralize, formatDateTime, toDate } from "./utilities.js";
+import { skeleton, escapeHtml, friendlyError, pluralize, formatDateTime, toDate } from "./utilities.js";
 import { NO_PERMISSION as NO_PERMISSION_TEXT } from "./roles.js";
 
 const PER_BATCH = 2;
@@ -25,7 +25,7 @@ export async function openQuizResults(quiz) {
     <div class="modal modal-wide shared-results" role="dialog" aria-modal="true" aria-labelledby="srTitle">
       <h2 id="srTitle">Results: ${escapeHtml(quiz.title)}</h2>
       
-      <div data-sr="body"><div class="loading"><span class="spinner"></span> Loading…</div></div>
+      <div data-sr="body">${skeleton("settings",{rows:3})}</div>
       <div class="actions"><span data-sr="tools"></span><button type="button" class="btn" data-sr="close">Close</button></div>
     </div>`;
   document.body.appendChild(backdrop);

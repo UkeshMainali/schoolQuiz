@@ -1,3 +1,4 @@
+import { pending, loadError } from "./utilities.js";
 // The studentAccess callable verifies the personal code and returns only the permitted summary.
 
 import { applyVerifiedProfile, restorePersonalInput } from "./verifiedProfile.js";
@@ -53,17 +54,16 @@ async function start() {
     await ensureStudentAuth();
     const [s, portal] = await Promise.all([loadSettings(), loadPortalSettings()]);
     settings = s;
-    $("loading").hidden = true;
-    if (!portal.enabled) { $("offView").hidden = false; return; }
+    if (!portal.enabled) { $("loading").hidden = true; $("offView").hidden = false; return; }
     fillSelect($("pGrade"), settings.grades.map((g) => ({ value: g, label: `Grade ${g}` })), "Choose grade");
     const p = storage.get(PROFILE_KEY); // grade/section/roll remembered by the quiz page (never the code)
     if (p && settings.grades.includes(p.grade)) { $("pGrade").value = p.grade; updateSections(p.section); $("pRoll").value = p.roll || ""; await applyVerifiedProfile(p,"p","pCode"); }
     else updateSections();
+    $("loading").hidden = true;
     $("formView").hidden = false;
   } catch (err) {
     console.error(err);
-    $("loading").hidden = true;
-    showNotice($("notice"), `Could not open Check My Results. ${friendlyError(err)}`, "error");
+    loadError($("loading"), `Could not open Check My Results. ${friendlyError(err)}`);
   }
 }
 
@@ -90,6 +90,7 @@ $("lookupForm").addEventListener("submit", async (e) => {
   if (!grade || !section || error || ($("pCode").required && code.length !== 8)) return;
   const btn = $("lookupBtn");
   btn.disabled = true;
+  const finish = pending($("formView"), "results");
   btn.textContent = "Checking…";
   $("lookupError").hidden = true;
   try {
@@ -114,6 +115,7 @@ $("lookupForm").addEventListener("submit", async (e) => {
     $("lookupError").textContent = `Something went wrong. ${friendlyError(err)}`;
     $("lookupError").hidden = false;
   } finally {
+    finish();
     btn.disabled = false;
     btn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i> Check My Results';
   }

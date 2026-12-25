@@ -9,8 +9,8 @@ const exportsList=moduleText.split("export {").pop().split("};")[0].split(",").m
 const stub=`
  const user=${JSON.stringify(user)}, quiz=${JSON.stringify(quiz)};
  export const db={},auth={currentUser:{uid:"student"}},app={},STAFF_EMAIL_DOMAIN="test",clearLocalData=()=>{},createAuthAccount=()=>{},quizBank=async ({id})=>({...quiz,lessonId:id,questions:quiz.questions.map(q=>({...q,question:q.text,correctOptionId:"a"}))});
- export const studentAccess=async d=>d.action==='exam'?{state:'ok',result:{status:'graded',passed:true,grade:'6',section:'A',rollNo:'1',studentName:'Test Student',title:'Science',rawMarks:18,graceMarks:2,penaltyMarks:1,obtained:19,total:25,percentage:76,passPercent:40}}:d.personalCode==="ACCESS"?{state:"ok",studentId:"one",practiceIds:["quiz1"]}:{state:"required"};
- export const studentQuizzes=async d=>d.start?{...d,timeLimitMin:30,answers:{},currentIndex:0}:d.id?quiz:[quiz];
+ export const studentAccess=async d=>window.restoredProfile?{state:"ok",studentId:"one",practiceIds:"all"}:d.action==='practice'?new Promise(resolve=>setTimeout(()=>resolve({state:"ok",questions:[{...quiz.questions[0],correctOptionId:"a"}]}),350)):d.action==='exam'?{state:'ok',result:{status:'graded',passed:true,grade:'6',section:'A',rollNo:'1',studentName:'Test Student',title:'Science',rawMarks:18,graceMarks:2,penaltyMarks:1,obtained:19,total:25,percentage:76,passPercent:40}}:d.personalCode==="ACCESS"?{state:"ok",studentId:"one",practiceIds:["quiz1"]}:{state:"required"};
+ export const studentQuizzes=async d=>window.restoredProfile?window.restoredProfile(quiz):d.start?{...d,timeLimitMin:30,answers:{},currentIndex:0}:d.id?quiz:[quiz,{...quiz,id:"exam1",title:"Midyear science examination",assessmentType:"examination",description:"Read all questions carefully before starting."}];
  export const onAuthStateChanged=(a,cb)=>{queueMicrotask(()=>cb(a.currentUser));return ()=>{}};
  export const doc=(db,c,id)=>c+"/"+id;
  export const getDoc=async path=>({exists:()=>path.startsWith("studentIndex")||path==="examConfig/cleanup",data:()=>path==="examConfig/cleanup"?{examCode:"test",resultCode:"result",examGate:"entry",resultGate:"results"}:path.startsWith("teachers/")?{teacherId:"admin",role:"admin"}:path==="quizzes/quiz1"?quiz:path==="answerKeys/quiz1"?{questions:quiz.questions.map(q=>({...q,correctOptionId:"a"}))}:path.startsWith("studentIndex")?{...user,rollNo:"1"}:undefined});
@@ -50,15 +50,44 @@ const stub=`
   });
   await p.addInitScript(u=>localStorage.setItem("cq_profile",JSON.stringify(u)),user);
   p.setDefaultTimeout(process.env.EES_PREVIEW_URL?30000:4000);
-  await p.goto(host+"/index.html");
+  for(const page of ["dashboard","my-results","exam-results","quiz","result","index"]){
+    await p.route("**/js/firebase.js",route=>route.abort());
+    await p.goto(host+"/"+page+".html");
+    await p.waitForSelector("[data-boot] .skeleton");
+    await p.waitForSelector("[data-boot] .load-retry button");
+    await p.unroute("**/js/firebase.js");
+  }
+  await p.click("[data-boot] .load-retry button");
   await p.fill("#idField","ACCESS");
   await p.click(".cd-ok");
   await p.waitForSelector("#practiceBtn");
-  const shot=async name=>{if(process.env.EES_PRINT_CHECK)await p.screenshot({path:"tests/layout-"+name+width+".png"})};
+  assert.equal(await p.locator("[data-boot]:visible").count(),0);
+  const shot=async name=>{if(process.env.EES_PRINT_CHECK)await p.screenshot({animations:"disabled",path:"tests/layout-"+name+width+".png"})};
   await shot("portal");
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const checkCard=async selector=>{
+    await p.waitForSelector(selector);
+    assert.ok(await p.locator(selector).first().evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth));
+  };
+  await checkCard("#quizList .quiz-item");
+  await p.click("#practiceBtn");
+  await checkCard(".cm-practice-row");
+  assert.equal(await p.locator(".cm-practice-row").count(),1);
+  assert.equal(await p.locator(".cm-picker select,.cm-picker [data-reset]").count(),0);
+  await p.fill(".cm-pick-search","missing");
+  assert.equal(await p.locator(".cm-practice-row").count(),0);
+  await p.fill(".cm-pick-search","SCIENCE");
+  await checkCard(".cm-practice-row");
+  await shot("classroom");
+  await p.click(".cm-practice-row [data-quiz]");
+  await p.waitForSelector(".cm-stage .skeleton");
+  await p.waitForSelector(".cm-question");
+  await p.click(".cm-option[data-opt=a]");
+  await p.waitForSelector(".cm-option.is-correct");
+  await p.click(".cm-exit");
   await p.click('[data-view=exams]');
-  await p.waitForSelector('#examList .is-empty');
+  await checkCard("#examList .exam-item");
+  await shot("exams");
   await p.click('[data-view=quizzes]');
   await p.click("[data-start]");
   await p.click("#confirmStart");
@@ -95,8 +124,24 @@ const stub=`
     pa.draft=normalizePortal({});pa.keys=new Map([["former",{code:"SECRET"}]]);pa.quizDraft=new Map();pa.render();
     const status=document.querySelector("[data-p=keyHealth]").textContent;
     if(!status.includes("Roll 2")||!status.includes("former")||status.includes("SECRET"))throw Error("Code mismatch warning failed");
-    qa.editQuiz({...quiz,questionCount:200,totalMarks:350});
   },quiz);
+  const summary=p.locator('#pa [data-group=practice]>summary');
+  const login=p.locator('#pa [data-group=login]>summary');
+  await login.press("Enter");
+  await p.waitForSelector("#pa [data-login=all]",{state:"attached"});
+  await login.evaluate(el=>el.scrollIntoView());
+  await shot("login-settings");
+  assert.ok(await p.locator("#pa .policy-card").evaluateAll(cards=>cards.every(el=>el.scrollWidth<=el.clientWidth+1)));
+  await login.press("Space");
+  await summary.focus();
+  await summary.press("Enter");
+  await p.waitForSelector("#pa [data-group=practice][open]");
+  await p.waitForSelector("#pa [data-practice=enabled]",{state:"attached"});
+  await summary.evaluate(el=>el.scrollIntoView());
+  await shot("practice-settings");
+  await summary.press("Space");
+  await p.waitForSelector("#pa [data-group=practice]:not([open])");
+  await p.evaluate(quiz=>{void qa.editQuiz({...quiz,questionCount:200,totalMarks:350})},quiz);
   await p.waitForSelector("#eqName");
   await p.selectOption("#drawMode","random");
   await p.fill("#selectCount","201");
@@ -232,6 +277,25 @@ const stub=`
   assert.match(await p.innerText(".mark-breakdown"),/Penalty.*1/);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await shot("result");
+  // Simulate a restored profile, stale class entries and one failed list request.
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.addInitScript(()=>{
+    let tries=0;
+    window.restoredProfile=async quiz=>{
+      await new Promise(resolve=>setTimeout(resolve,450));
+      if(!tries++)throw Error("Simulated list failure");
+      return [quiz,{...quiz,id:"closed",active:false},{...quiz,id:"otherGrade",grade:"8"},
+        {...quiz,id:"otherSection",openSections:["B"]},{...quiz,id:"old",archived:true}];
+    };
+  });
+  await p.goto(host+"/index.html#exams");
+  await p.waitForSelector("#examList .skeleton");
+  assert.equal(await p.locator("#examList .skel").first().evaluate(el=>getComputedStyle(el).animationName),"none");
+  await p.click("#examList .load-retry button");
+  await p.waitForSelector("#examList .is-empty");
+  await p.click("#practiceBtn");
+  await p.waitForSelector(".cm-practice-row");
+  assert.deepEqual(await p.locator(".cm-practice-row [data-quiz]").evaluateAll(nodes=>nodes.map(n=>n.dataset.quiz)),["quiz1"]);
   assert.deepEqual(errors,[]);
   await p.close();
  }

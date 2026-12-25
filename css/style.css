@@ -768,3 +768,33 @@ body:has(> .site-footer) > .site-footer { flex-shrink: 0; }
   .bank-print article img { display:block; max-width:95%; max-height:65mm; object-fit:contain; }
   .bank-print article strong { color:#155bbe; display:block; margin:3pt 0 0 12pt; }
 }
+
+/* Keep native disclosure semantics; render the same caret used by EES selectors. */
+details:not(.menu)>summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+details:not(.menu)>summary::-webkit-details-marker{display:none}
+details:not(.menu)>summary::after {content:"";width:20px;height:20px;flex:none;margin-left:auto;background:var(--muted);mask:var(--i-caret) center/contain no-repeat;-webkit-mask:var(--i-caret) center/contain no-repeat;transition:transform .18s ease}
+details:not(.menu)[open]>summary::after {transform:rotate(180deg)}
+details:not(.menu)>summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius-xs)}
+@media(prefers-reduced-motion:reduce){details:not(.menu)>summary::after{transition:none}}
+
+/* Page shells are already in HTML while the module graph is loading. */
+.skeleton {min-width:0;grid-template-columns:minmax(0,1fr);width:100%;pointer-events:none}
+.skeleton .skel {background-color:var(--border-strong);opacity:.7}
+.skel-form {width:min(100%,540px);margin:clamp(18px,6vh,56px) auto}
+.skel-form .skel-card {padding:clamp(18px,4vw,30px)}
+.skel-field {height:42px;border-radius:var(--radius-sm)}
+.skel-form .skel-field+.skel {margin-top:22px}
+.skel-toolbar {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.skel-toolbar .skel {margin:0}
+.skel-section {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.skel-section .skel{margin:0}
+.skeleton .skel-card {min-width:0;overflow:hidden}
+.skeleton .skel-table {min-width:0;width:100%;table-layout:fixed}
+.skel-table td {padding-inline:6px}
+.skel-inline {display:block;min-width:0;flex:1;max-width:100%;margin:10px 0}
+.skel-inline .skel {height:12px}
+.skel-inline .skel+.skel {margin-top:8px}
+.load-retry {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 16px;margin:8px 0;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text-2);font-size:.9rem}
+.load-retry .btn {pointer-events:auto}
+.skeleton .skel-title {height:18px}
+@media(max-width:680px){.skel-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.skel-card{padding:14px}.skel-item{align-items:stretch;flex-direction:column}.skel-item .skel-btn{align-self:end}}

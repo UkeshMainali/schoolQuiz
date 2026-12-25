@@ -288,3 +288,30 @@ body.fs-locked #submitModal, body.fs-locked .obscure-cover { visibility: hidden;
 
 .student-note {margin-top:8px;max-height:8rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;color:var(--text-2)}
 #profileForm[aria-busy=true] {cursor:progress}
+
+/* Three student lists use the same title, detail and action rhythm. */
+.quiz-list {grid-template-columns:minmax(0,1fr);gap:14px}
+.quiz-item,.cm-practice-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px 28px;padding:20px 22px}
+.quiz-item-main {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;overflow-wrap:anywhere}
+.quiz-item-main :is(.quiz-item-title,.exam-kicker,.exam-window,.student-note,.quiz-item-meta){margin:0}
+.quiz-item-title {font-size:1.08rem;line-height:1.4;font-weight:700}
+.quiz-item-meta {display:flex;flex-wrap:wrap;gap:6px 18px;line-height:1.5;font-size:.875rem;color:var(--text-2)}
+.quiz-item-meta>span {display:inline-flex;align-items:center;gap:6px}
+.quiz-item-main .student-note {padding:8px 0 0;border-top:1px solid var(--border)}
+.quiz-item-side {max-width:170px;display:flex;flex-direction:column;align-items:flex-end;gap:12px;overflow-wrap:anywhere}
+.quiz-item-side .btn,.cm-practice-row .btn {min-width:104px;min-height:42px;justify-content:center}
+.quiz-item-main .exam-window{line-height:1.5;gap:8px}
+.cm-practice-row {border:1px solid var(--border);border-radius:var(--radius);padding:16px;gap:14px}
+.cm-practice-row .btn i{font-size:.75rem}
+.cm-picker.cm-practice .cm-pick-list {max-height:min(51dvh,490px);gap:12px}
+.cm-practice .cm-results-head {margin:14px 0 10px}
+@media(max-width:650px){
+ .quiz-item,.cm-practice-row {grid-template-columns:minmax(0,1fr);padding:16px;gap:14px}
+ .quiz-item-side {max-width:none;flex-direction:row;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;text-align:left}
+ .quiz-item-side .small{flex:1 1 120px;text-align:right}
+ .quiz-item-meta {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+ .quiz-item-meta>span:only-child {grid-column:1/-1}
+ .quiz-item-side .btn,.cm-practice-row .btn {min-height:44px}
+ .cm-practice-row .btn {width:100%}
+ .cm-picker.cm-practice .cm-pick-list {max-height:min(50dvh,420px)}
+}

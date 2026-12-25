@@ -11,10 +11,11 @@
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/quiz.css">
+  <script defer src="js/boot.js"></script>
 </head>
 <body class="quiz-page no-print">
   <header class="site-header">
@@ -23,7 +24,10 @@
     </div>
   </header>
   <main class="container quiz-container">
-    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading quiz…</span><div class="card skel-card"><span class="skel skel-title" style="width:40%"></span><span class="skel " style="width:70%"></span><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div><div class="skel-option"><span class="skel " style="width:55%"></span></div></div></div></div>
+    <div id="loading" data-boot><div role="status" aria-busy="true" class="skeleton">
+      <span class="sr-only">Loading questions…</span>
+      <div class="skel-toolbar"><span class="skel skel-title" style="width:32%"></span><span class="skel skel-btn" style="width:16%"></span></div><div class="card skel-card"><span class="skel skel-title" style="width:42%"></span><span class="skel " style="width:86%"></span><span class="skel " style="width:60%"></span><div class="skel-option"><span class="skel " style="width:52%"></span></div><div class="skel-option"><span class="skel " style="width:52%"></span></div><div class="skel-option"><span class="skel " style="width:52%"></span></div><div class="skel-option"><span class="skel " style="width:52%"></span></div></div><div class="skel-toolbar"><span class="skel skel-btn" style="width:17%"></span><span class="skel skel-btn" style="width:22%"></span></div>
+    </div></div>
     <div id="notice" class="notice" hidden></div>
 
     <!-- Error screen -->

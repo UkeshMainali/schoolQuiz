@@ -1,3 +1,4 @@
+import { loadError } from "./utilities.js";
 // Add Teacher (Admin only): create teacher accounts and manage them.
 //
 // Accounts are real Firebase Authentication accounts, so passwords are never
@@ -166,8 +167,7 @@ export class TeachersAdmin {
       this.render();
     } catch (err) {
       console.error(err);
-      this.$("body").innerHTML = "";
-      appNotice(`Could not load teachers. ${friendlyError(err)}`, "error");
+      loadError(this.$("body"), `Could not load teachers. ${friendlyError(err)}`, () => this.load());
     }
   }
 

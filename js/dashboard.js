@@ -1,3 +1,4 @@
+import { pending, loadError } from "./utilities.js";
 // Staff dashboard (dashboard.html): sign-in, tabs and wiring between the
 // parts of the dashboard, for the Admin and for teachers.
 //
@@ -58,7 +59,22 @@ watchStaff(
     $("userInitial").textContent = (profile.name || profile.username || user.email || "?").charAt(0).toUpperCase();
     $("userBox").hidden = false;
     showView("appView");
-    if (!started) { started = true; start(); }
+    if (!started) {
+      started = true;
+      const panel = $("tab-overview");
+      const warning = document.createElement("div");
+      const slow = setTimeout(() => {
+        loadError(warning, "The dashboard is taking longer than expected.");
+        panel.prepend(warning);
+      }, 25000);
+      start().catch(err => {
+        console.error(err);
+        loadError(panel, friendlyError(err));
+      }).finally(() => {
+        clearTimeout(slow);
+        warning.remove();
+      });
+    }
   },
   (state, user, err) => {
     if (started) { location.reload(); return; } // signed out, or account changed, in another tab
@@ -90,12 +106,14 @@ $("loginForm").addEventListener("submit", async (e) => {
   $("loginBtn").disabled = true;
   $("loginBtn").textContent = "Signing in…";
   hideNotice($("loginNotice"));
+  const finish = pending($("loginForm"));
   try {
     await teacherSignIn(login, password);
     $("loginPassword").value = "";
   } catch (err) {
     showNotice($("loginNotice"), friendlyError(err), "error");
   } finally {
+    finish();
     $("loginBtn").disabled = false;
     $("loginBtn").textContent = "Sign in";
   }
@@ -216,7 +234,7 @@ async function start() {
 
   // Placeholders until quizzes and settings arrive.
   [["tab-overview", "page", 5], ["tab-results", "page", 10], ["tab-history", "table", 8], ["tab-analysis", "page", 5], ["tab-quizzes", "table", 9],
-    ["tab-requests", "table", 6], ["tab-teachers", "table", 6], ["archiveRecords", "table", 10], ["tab-settings", "table", 3], ["tab-sharing", "table", 5], ["tab-portal", "table", 3]]
+    ["tab-requests", "table", 6], ["tab-teachers", "table", 6], ["archiveRecords", "table", 10], ["tab-settings", "settings", 3], ["tab-sharing", "table", 5], ["tab-portal", "settings", 3]]
     .forEach(([id, kind, cols]) => { if ($(id)) $(id).innerHTML = skeleton(kind, { cols, rows: 6 }); });
   try {
     await loadTeacherData();

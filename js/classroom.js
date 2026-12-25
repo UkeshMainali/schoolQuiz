@@ -1,4 +1,4 @@
-// Live Classroom Mode (teacher dashboard only).
+// Live Classroom Mode (teacher presentation and permitted student practice).
 //
 // A teacher presents a quiz on a projector: one question at a time, large
 // answer cards, and the answer is checked the moment it is chosen (green
@@ -17,7 +17,7 @@
 
 import { db, doc, getDoc } from "./firebase.js";
 import { loadAnswerKey, isCorrectAnswer } from "./grading.js";
-import { escapeHtml, friendlyError, formatClock, pluralize } from "./utilities.js";
+import { escapeHtml, friendlyError, formatClock, pluralize, skeleton, quizDuration, durationLabel } from "./utilities.js";
 import { teacher } from "./teacherState.js";
 import { sectionsText } from "./roles.js";
 
@@ -34,37 +34,62 @@ export function openClassroomPicker(quizzes, practiceLoader = null) {
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
   backdrop.innerHTML = `
-    <div class="modal cm-picker" role="dialog" aria-modal="true" aria-labelledby="cmPickTitle">
+    <div class="modal cm-picker${practiceLoader?" cm-practice":""}" role="dialog" aria-modal="true" aria-labelledby="cmPickTitle">
       <h2 id="cmPickTitle">Start Live Classroom</h2>
-      
-      <input type="search" class="cm-pick-search" placeholder="Search quizzes" aria-label="Search quizzes">
-      <div class="cm-pick-list" role="list"></div>
+      <p class="muted small">${practiceLoader ? "Practise at your own pace. Check each answer without submitting an attempt." : "Choose a quiz to present to your class."}</p>
+      <label class="cm-search"><span>Search quizzes</span><input type="search" class="cm-pick-search" placeholder="Quiz title or ID"></label>
+      <div class="cm-results-head"><b role="status"></b>${practiceLoader ? "" : '<button type="button" class="btn btn-small" data-reset>Clear filters</button>'}</div>
+      <div class="cm-pick-list" role="group" aria-label="Available quizzes"></div>
       <div class="actions"><button type="button" class="btn" data-close>Cancel</button></div>
     </div>`;
   const listBox = backdrop.querySelector(".cm-pick-list");
   const search = backdrop.querySelector(".cm-pick-search");
   const filters = document.createElement("div");
-  filters.className = "actions-row";
-  const options = (name,values) => `<select aria-label="${name}"><option value="">All ${name}</option>${[...new Set(values.filter(Boolean))].sort().map(v=>`<option>${escapeHtml(v)}</option>`).join("")}</select>`;
-  filters.innerHTML = options("grades",list.map(q=>q.grade)) + options("sections",list.flatMap(q=>q.sections||[])) + options("types",list.map(q=>q.assessmentType||"normal")) + options("statuses",["Open","Closed"]);
-  search.after(filters);
+  filters.className = "cm-filters";
+  const options = (name,values) => `<label><span>${({grades:"Grade",sections:"Section",types:"Quiz type",statuses:"Status"})[name]}</span><select aria-label="${name}"><option value="">All ${name}</option>${[...new Set(values.filter(Boolean))].sort().map(v=>`<option>${escapeHtml(v)}</option>`).join("")}</select></label>`;
+  if (!practiceLoader) filters.innerHTML = options("grades",list.map(q=>q.grade)) + options("sections",list.flatMap(q=>q.sections||[])) + options("types",list.map(q=>q.assessmentType||"normal")) + options("statuses",["Open","Closed"]);
+  if (!practiceLoader) search.closest("label").after(filters);
+  const reset=backdrop.querySelector("[data-reset]");
+  const count=backdrop.querySelector("[role=status]");
+  const trigger=document.activeElement;
   const [grade,section,type,status] = filters.querySelectorAll("select");
   const paint = () => {
     const term = search.value.trim().toLowerCase();
-    const shown = list.filter(q=>(!grade.value || !q.grade || grade.value===q.grade) && (!section.value || !q.sections?.length || q.sections.includes(section.value)) && (!type.value || type.value===(q.assessmentType||"normal")) && (!status.value || status.value===(q.active?"Open":"Closed"))).filter((q) => !term || String(q.title).toLowerCase().includes(term) || q.id.toLowerCase().includes(term));
-    listBox.innerHTML = shown.length ? shown.map((q) => `
-      <button type="button" class="cm-pick-item" data-quiz="${escapeHtml(q.id)}" data-icon="none" role="listitem">
+    const matching = practiceLoader ? list : list.filter(q=>(!grade.value || !q.grade || grade.value===q.grade) && (!section.value || !q.sections?.length || q.sections.includes(section.value)) && (!type.value || type.value===(q.assessmentType||"normal")) && (!status.value || status.value===(q.active?"Open":"Closed")));
+    const shown = matching.filter((q) => !term || String(q.title).toLowerCase().includes(term) || q.id.toLowerCase().includes(term));
+    if(reset) reset.disabled=!search.value && ![grade,section,type,status].some(el=>el.value);
+    count.textContent=pluralize(shown.length,"quiz","quizzes")+" available";
+    listBox.innerHTML = shown.length ? shown.map((q) => practiceLoader ? `
+      <article class="cm-practice-row">
+        <div class="quiz-item-main">
+          ${q.subject ? `<div class="exam-kicker">${escapeHtml(q.subject)}</div>` : ""}
+          <h3 class="quiz-item-title">${escapeHtml(q.title)}</h3>
+          <div class="quiz-item-meta">
+            <span>${pluralize(q.questionCount || 0,"question")}</span>
+            ${!q.selection && q.totalMarks ? `<span>${pluralize(q.totalMarks,"mark")}</span>` : ""}
+            ${quizDuration(q) ? `<span class="quiz-item-time"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i>${escapeHtml(durationLabel(quizDuration(q)))}</span>` : ""}
+          </div>
+          ${q.description ? `<div class="student-note small" tabindex="0">${escapeHtml(q.description)}</div>` : ""}
+        </div>
+        <button type="button" class="btn btn-primary" data-quiz="${escapeHtml(q.id)}" aria-label="Start ${escapeHtml(q.title)}" data-icon="none">Start <i class="fa-solid fa-play" aria-hidden="true"></i></button>
+      </article>` : `
+      <button type="button" class="cm-pick-item" data-quiz="${escapeHtml(q.id)}" data-icon="none">
         <span class="cm-pick-main"><b>${escapeHtml(q.title)}</b>
           <span class="small muted">${q.grade ? `Grade ${escapeHtml(q.grade)} · ${escapeHtml(sectionsText(teacher.settings, q.grade, q.sections))}` : "Any grade"} · ${pluralize(q.questionCount || 0, "question")}</span></span>
-        <i class="fa-solid fa-play" aria-hidden="true"></i>
+        <span class="cm-pick-go">Start <i class="fa-solid fa-play" aria-hidden="true"></i></span>
       </button>`).join("") : `<p class="empty">${list.length ? "No quiz matches this search." : "There are no quizzes to present yet."}</p>`;
   };
   paint();
   document.body.appendChild(backdrop);
   search.focus();
-  const close = () => { document.removeEventListener("keydown", onKey); backdrop.remove(); };
+  const close = () => { document.removeEventListener("keydown", onKey); backdrop.remove(); trigger?.focus({preventScroll:true}); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
+  reset?.addEventListener("click",()=>{
+    search.value="";
+    for(const filter of [grade,section,type,status])filter.value="";
+    paint(); search.focus();
+  });
   filters.addEventListener("change",paint);
   search.addEventListener("input", paint);
   backdrop.addEventListener("click", (e) => {
@@ -129,7 +154,7 @@ export async function openClassroom(quiz, practiceLoader = null) {
       </div>
     </header>
     <div class="cm-progress" aria-hidden="true"><div class="cm-progress-bar"></div></div>
-    <main class="cm-stage" tabindex="-1"><div class="cm-loading"><span class="spinner"></span> Loading questions…</div></main>
+    <main class="cm-stage" tabindex="-1"><div class="cm-loading">${skeleton("quiz")}</div></main>
     <footer class="cm-foot" hidden>
       <button type="button" class="btn btn-lg cm-nav" data-cm="prev" data-icon="none"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Previous</span></button>
       <div class="cm-mid">
@@ -438,7 +463,8 @@ export async function openClassroom(quiz, practiceLoader = null) {
   } catch (err) {
     console.error(err);
     if (!root.isConnected) return;
-    $(".cm-stage").innerHTML = `<div class="cm-card cm-error"><h2>Could not open this quiz</h2><p>${escapeHtml(err?.code === "permission-denied" ? "You don't have permission to open the answers of this quiz." : friendlyError(err))}</p><button type="button" class="btn btn-lg" data-cm="exit" data-icon="none">Close</button></div>`;
+    $(".cm-stage").innerHTML = `<div class="cm-card cm-error"><h2>Could not open this quiz</h2><p>${escapeHtml(err?.code === "permission-denied" ? "You don't have permission to open the answers of this quiz." : friendlyError(err))}</p><button type="button" class="btn btn-primary" data-retry>Try again</button> <button type="button" class="btn" data-cm="exit" data-icon="none">Close</button></div>`;
+    $("[data-retry]").onclick=()=>{close();openClassroom(quiz,practiceLoader)};
     return;
   }
   if (!root.isConnected) return;

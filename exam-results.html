@@ -12,9 +12,10 @@
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/boot.js"></script>
 </head>
 <body class="portal-page">
   <header class="site-header">
@@ -28,7 +29,10 @@
   </header>
 
   <main class="container portal-container">
-    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading…</span><div class="card skel-card"><span class="skel skel-title" style="width:40%"></span><span class="skel" style="width:70%"></span><span class="skel" style="width:55%"></span></div></div></div>
+    <div id="loading" data-boot><div role="status" aria-busy="true" class="skeleton skel-form">
+      <span class="sr-only">Preparing result lookup…</span>
+      <div class="card skel-card"><span class="skel skel-title skel-h1" style="width:57%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel skel-field" style="width:100%"></span></div>
+    </div></div>
     <div id="notice" class="notice" hidden></div>
 
     <section id="formView" class="card portal-form-card" hidden>

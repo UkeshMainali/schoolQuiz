@@ -1,3 +1,4 @@
+import { skeleton } from "./utilities.js";
 // One student record (result.html?id=<attemptId>[&source=archive]). Staff only.
 // Shows marks, answers and activity, and offers the per-record actions:
 // grade / recalculate, accept / decline / pending review and allow retake
@@ -170,7 +171,7 @@ const shownName = () => student?.name || attempt.studentName || "";
 $("scoreHistory").addEventListener("toggle",async()=>{
   if (!$("scoreHistory").open || !isAdmin()) return;
   const target=$("scoreChanges");
-  target.textContent="Loading score history…";
+  target.innerHTML=skeleton("inline");
   try {
     const changes=await getDocs(query(collection(db,"scoreHistory",attemptId,"changes"),orderBy("at","desc"),limit(50)));
     const describe=s=>s ? "Raw "+s.raw+" + "+s.grace+" grace − "+s.penalty+" penalty = "+s.final+" / "+s.total : "No active result";

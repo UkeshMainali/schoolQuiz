@@ -1,3 +1,4 @@
+import { pending } from "./utilities.js";
 import {reveal} from './disclosure.js';
 import { exportBanks } from "./quizExport.js";
 // Quizzes tab: add quizzes from question-bank files (each lesson separately
@@ -1193,6 +1194,11 @@ export class QuizAdmin {
   }
 
   async readFiles(files) {
+    const finish = pending(this.$("preview"), "editor");
+    try { await this.parseFiles(files); } finally { finish(); }
+  }
+
+  async parseFiles(files) {
     if (!files.length) { this.resetImport(); return; }
     const imp = { lessons: [], errors: [], warnings: [], mode: "separate", mergeTitle: "", onCollision: "keep", open: false, categoryId: null, sections: {}, durationMin: 0, durationTouched: false };
     for (const file of files) {

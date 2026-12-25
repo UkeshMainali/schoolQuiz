@@ -9,7 +9,7 @@ import { findExistingIds, importRecords } from "./records.js";
 import { planImportLinks, restoreStudents, repairStudentLinks } from "./students.js";
 import { logActivity } from "./auth.js";
 import { appNotice } from "./teacherState.js";
-import { escapeHtml, friendlyError, pluralize, formatDateTime, confirmDialog } from "./utilities.js";
+import { skeleton, escapeHtml, friendlyError, pluralize, formatDateTime, confirmDialog } from "./utilities.js";
 
 export class BackupImport {
   constructor(container, { onImported } = {}) {
@@ -43,7 +43,7 @@ export class BackupImport {
   async read(file) {
     if (!file) { this.reset(); return; }
     const box = this.$("preview");
-    box.innerHTML = '<div class="loading"><span class="spinner"></span> Checking the file…</div>';
+    box.innerHTML = skeleton("editor");
     try {
       const parsed = parseBackup(await file.text());
       if (parsed.error) { box.innerHTML = `<div class="notice notice-error">${escapeHtml(parsed.error)}</div>`; return; }

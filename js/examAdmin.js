@@ -28,7 +28,7 @@ import { isAdmin, sectionsText, NO_PERMISSION } from "./roles.js";
 import { updateStamp } from "./quizCategories.js";
 import { logActivity } from "./auth.js";
 import { audienceFor } from "./sharing.js";
-import { escapeHtml, friendlyError, inputDialog, confirmDialog, pluralize, formatDateTime } from "./utilities.js";
+import { skeleton, escapeHtml, friendlyError, inputDialog, confirmDialog, pluralize, formatDateTime } from "./utilities.js";
 
 export { EXAM, isExam };
 
@@ -235,7 +235,7 @@ export async function openExamSettings(quiz, { onChanged = () => {} } = {}) {
   backdrop.className = "modal-backdrop";
   backdrop.innerHTML = `<div class="modal modal-wide exam-settings" role="dialog" aria-modal="true" aria-labelledby="esTitle">
     <div class="me-head"><h2 id="esTitle">Exam settings</h2><button type="button" class="me-close" data-es="close" aria-label="Close">×</button></div>
-    <div data-es="body"><div class="loading"><span class="spinner"></span> Loading…</div></div>
+    <div data-es="body">${skeleton("settings",{rows:3})}</div>
   </div>`;
   document.body.appendChild(backdrop);
   const $ = (k) => backdrop.querySelector(`[data-es="${k}"]`);

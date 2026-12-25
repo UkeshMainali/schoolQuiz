@@ -515,15 +515,20 @@ export function skeletonRows(cols, rows = 6) {
     `<tr class="skel-row" aria-hidden="true">${Array.from({ length: cols }, (_, c) => `<td>${bar(widths[(r + c) % widths.length])}</td>`).join("")}</tr>`).join("");
 }
 
-/** Placeholder block. kind: "table" | "list" | "cards" | "page" | "quiz". */
+/** Region-sized loading placeholders. Keep data and navigation outside the busy region. */
 export function skeleton(kind = "table", { rows = 6, cols = 6 } = {}) {
   const sr = '<span class="sr-only">Loading…</span>';
+  if(kind==="inline") return `<span class="skeleton skel-inline" role="status" aria-busy="true">${sr}${bar(72)}${bar(45)}</span>`;
   const table = `<div class="card skel-card"><div class="skel-head">${bar(28, "skel-title")}${bar(14)}</div>
     <table class="data-table skel-table"><tbody>${skeletonRows(cols, rows)}</tbody></table></div>`;
   const cards = `<div class="skel-cards">${Array.from({ length: 4 }, () => `<div class="card skel-card">${bar(50)}${bar(30, "skel-title")}</div>`).join("")}</div>`;
   const list = `<div class="skel-list">${Array.from({ length: rows }, (_, i) => `<div class="card skel-card skel-item"><div>${bar(widths[i % 8], "skel-title")}${bar(widths[(i + 3) % 8] / 2)}</div>${bar(18, "skel-btn")}</div>`).join("")}</div>`;
   const quiz = `<div class="card skel-card">${bar(40, "skel-title")}${bar(70)}${Array.from({ length: 4 }, () => `<div class="skel-option">${bar(55)}</div>`).join("")}</div>`;
-  const body = { table, cards, list, quiz, page: `${bar(30, "skel-title skel-h1")}${cards}${table}` }[kind] || table;
+  const settings = Array.from({length:rows},()=>`<div class="card skel-card"><div class="skel-toolbar">${bar(36,"skel-title")}${bar(12,"skel-btn")}</div>${bar(58)}</div>`).join("");
+  const fields = `<div class="skel-section">${bar(100,"skel-field")}${bar(100,"skel-field")}</div>`;
+  const body = { table, cards, list, quiz, settings, editor: fields+list, results:cards+table,
+    portal:`<div class="card skel-card">${bar(36,"skel-title")}${bar(68)}</div>${fields}${list}`,
+    page: `${bar(30, "skel-title skel-h1")}${cards}${table}` }[kind] || table;
   return `<div class="skeleton" role="status" aria-busy="true">${sr}${body}</div>`;
 }
 
@@ -538,4 +543,37 @@ export function quizOpenFor(q, grade, section) {
   if (Array.isArray(q.openSections)) return !section || q.openSections.map(String).includes(String(section));
   const secs = Array.isArray(q.sections) ? q.sections : [];
   return !secs.length || !section || secs.includes(String(section));
+}
+
+// Retain usable content during short transitions and replace only a pending region.
+export function pending(container, kind = "inline", delay = 140) {
+  if (!container) return () => {};
+  const slot = document.createElement("div");
+  const timer = setTimeout(() => {
+    if (!container.isConnected) return;
+    slot.innerHTML = skeleton(kind, {rows: 2, cols: 3});
+    container.append(slot);
+  },delay);
+  return () => {clearTimeout(timer);slot.remove()};
+}
+
+export function loadError(container, text, retry = () => location.reload()) {
+  const box = document.createElement("div");
+  box.className = "load-retry";
+  box.setAttribute("role","alert");
+  const message = document.createElement("span");
+  message.textContent = text;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-small";
+  button.textContent = "Try again";
+  button.onclick = retry;
+  box.append(message,button);
+  if (container.tagName==="TBODY") {
+    const row=document.createElement("tr");
+    const cell=row.insertCell();
+    cell.colSpan=container.closest("table")?.tHead?.rows[0]?.cells.length || 1;
+    cell.append(box);
+    container.replaceChildren(row);
+  } else container.replaceChildren(box);
 }

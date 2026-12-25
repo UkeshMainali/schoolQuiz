@@ -1,3 +1,4 @@
+import { pending } from "./utilities.js";
 // Quiz page (quiz.html): one question at a time, local + periodic saving,
 // final submission.
 
@@ -773,6 +774,7 @@ async function doSubmit() {
   els.submitCancel.disabled = true;
   els.submitConfirm.innerHTML = '<span class="spinner"></span> Submitting…';
   els.submitError.hidden = true;
+  const finish = pending(els.submitConfirm.parentElement.parentElement);
   // Wait for any progress save already in flight.
   while (state.saving) await new Promise((r) => setTimeout(r, 200));
   try {
@@ -796,7 +798,7 @@ async function doSubmit() {
     showNotice(els.submitError, msg, "error");
     if (why === "busy") retryLater();
     else if (why === "offline") retryWhenOnline();
-  }
+  } finally { finish(); }
 }
 
 /**

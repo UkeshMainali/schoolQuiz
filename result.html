@@ -12,10 +12,11 @@
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/dashboard.css">
+  <script defer src="js/boot.js"></script>
 </head>
 <body class="teacher">
   <header class="site-header">
@@ -29,7 +30,10 @@
   </header>
 
   <main class="container container-wide">
-    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading result…</span><div class="skel-cards"><div class="card skel-card"><span class="skel " style="width:50%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:50%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:50%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:50%"></span><span class="skel skel-title" style="width:30%"></span></div></div><div class="card skel-card"><div class="skel-head"><span class="skel skel-title" style="width:28%"></span><span class="skel " style="width:14%"></span></div><table class="data-table skel-table"><tbody><tr class="skel-row"><td><span class="skel " style="width:72%"></span></td><td><span class="skel " style="width:48%"></span></td><td><span class="skel " style="width:30%"></span></td><td><span class="skel " style="width:60%"></span></td></tr><tr class="skel-row"><td><span class="skel " style="width:48%"></span></td><td><span class="skel " style="width:30%"></span></td><td><span class="skel " style="width:60%"></span></td><td><span class="skel " style="width:38%"></span></td></tr><tr class="skel-row"><td><span class="skel " style="width:30%"></span></td><td><span class="skel " style="width:60%"></span></td><td><span class="skel " style="width:38%"></span></td><td><span class="skel " style="width:54%"></span></td></tr><tr class="skel-row"><td><span class="skel " style="width:60%"></span></td><td><span class="skel " style="width:38%"></span></td><td><span class="skel " style="width:54%"></span></td><td><span class="skel " style="width:44%"></span></td></tr><tr class="skel-row"><td><span class="skel " style="width:38%"></span></td><td><span class="skel " style="width:54%"></span></td><td><span class="skel " style="width:44%"></span></td><td><span class="skel " style="width:66%"></span></td></tr></tbody></table></div></div></div>
+    <div id="loading" data-boot><div role="status" aria-busy="true" class="skeleton">
+      <span class="sr-only">Loading result…</span>
+      <div class="card skel-card"><div class="skel-toolbar"><span class="skel skel-title" style="width:44%"></span><span class="skel skel-btn" style="width:18%"></span></div><span class="skel " style="width:35%"></span></div><div class="skel-cards"><div class="card skel-card"><span class="skel " style="width:60%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:60%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:60%"></span><span class="skel skel-title" style="width:30%"></span></div><div class="card skel-card"><span class="skel " style="width:60%"></span><span class="skel skel-title" style="width:30%"></span></div></div><div class="card skel-card"><div class="skel-toolbar"><span class="skel " style="width:54%"></span><span class="skel skel-btn" style="width:15%"></span></div><div class="skel-toolbar"><span class="skel " style="width:54%"></span><span class="skel skel-btn" style="width:15%"></span></div><div class="skel-toolbar"><span class="skel " style="width:54%"></span><span class="skel skel-btn" style="width:15%"></span></div><div class="skel-toolbar"><span class="skel " style="width:54%"></span><span class="skel skel-btn" style="width:15%"></span></div></div>
+    </div></div>
     <div id="notice" class="notice" hidden></div>
 
     <div id="content" hidden>

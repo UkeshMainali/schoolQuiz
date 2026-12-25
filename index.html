@@ -11,11 +11,12 @@
   <link rel="manifest" href="assets/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/quiz.css">
   <link rel="stylesheet" href="css/classroom.css">
+  <script defer src="js/boot.js"></script>
 </head>
 <body>
   <header class="site-header">
@@ -29,7 +30,10 @@
   </header>
 
   <main class="container">
-    <div id="loading"><div class="skeleton" role="status" aria-busy="true"><span class="sr-only">Loading…</span><div class="skel-list"><div class="card skel-card skel-item"><div><span class="skel skel-title" style="width:66%"></span><span class="skel " style="width:33%"></span></div><span class="skel skel-btn" style="width:18%"></span></div><div class="card skel-card skel-item"><div><span class="skel skel-title" style="width:52%"></span><span class="skel " style="width:26%"></span></div><span class="skel skel-btn" style="width:18%"></span></div><div class="card skel-card skel-item"><div><span class="skel skel-title" style="width:60%"></span><span class="skel " style="width:30%"></span></div><span class="skel skel-btn" style="width:18%"></span></div></div></div></div>
+    <div id="loading" data-boot><div role="status" aria-busy="true" class="skeleton skel-form">
+      <span class="sr-only">Preparing student sign-in…</span>
+      <div class="card skel-card"><span class="skel skel-title skel-h1" style="width:57%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel " style="width:26%"></span><span class="skel skel-field" style="width:100%"></span><span class="skel skel-field" style="width:100%"></span></div>
+    </div></div>
     <div id="notice" class="notice" hidden></div>
 
     <!-- Student results portal (shown when the Admin has switched it on) -->
