@@ -22,7 +22,7 @@ async function setup(){
  await seed("studentIndex/6_A_"+roll,student);
  await seed("students/"+sid,{...student,status:"active"});
  await seed("settings/portal",{login:{all:true},version:1,enabled:true});
- await seed("portalKeys/"+sid,{code:"STAGE123",issuedAt:Timestamp.now()});
+ await seed("portalKeys/"+sid,{grade:student.grade,section:student.section,rollNo:roll,name:student.name,code:"STAGE123",issuedAt:Timestamp.now()});
  const questions=[{id:"id",text:"Two plus two?",type:"mcq",marks:3,options:[{id:"A",text:"4"},{id:"B",text:"3"}]}];
  await seed("tabs/"+run,{ownerId:"admin",name:"Science",shares:{},sharedWith:[]});
  await seed("quizzes/"+qid,{grade:"6",sections:["A"],active:true,title:"Staging",categoryId:run,creatorId:"owner",ownerId:"owner",questionCount:1,totalMarks:3,shares:{},sharedWith:[]});
@@ -63,8 +63,8 @@ const server=require("node:http").createServer(async(req,res)=>{
  }
  res.end(fs.readFileSync(path));
 });
-async function page(browser){
- const p=await browser.newPage();
+async function page(browser,options={}){
+ const p=await browser.newPage(options);
  p.on("requestfailed",r=>{if(r.url().startsWith("http://127"))console.log(r.url().split("?")[0],r.failure())});
  p.on("console",m=>{if(m.type()==="error" && !m.text().includes("Failed to load resource"))console.log(m.text().slice(0,300))});
  p.on("pageerror",e=>console.error(e.message));
@@ -405,5 +405,9 @@ async function runTests(browser){
  }
  const {chromium}=require("playwright-core");
  const browser=await chromium.launch({channel:"chrome",headless:true});
- try{if(process.env.EES_LOGIN_ONLY)await loginChecks(browser);else await runTests(browser)}finally{await browser.close()}
+ try{
+  if(process.argv.includes("--exam-flow"))await require("./exam-flow.cjs")({browser,page,db,accounts,password,seed,run,roll,sid,qid});
+  else if(process.env.EES_LOGIN_ONLY)await loginChecks(browser);
+  else await runTests(browser);
+ }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{server.close();return db.terminate()});
